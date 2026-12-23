@@ -8,6 +8,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Edit, Trash2, ArrowLeft } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
+import { useLanguage } from '@/contexts/LanguageContext';
+import AdminNavHeader from '@/components/AdminNavHeader';
 
 interface Account {
   id: number;
@@ -25,13 +27,14 @@ interface AccountManagementProps {
 }
 
 export default function AdminAccountManagement({ onBack }: AccountManagementProps) {
+  const { t } = useLanguage();
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const { data: accounts = [], isLoading: accountsLoading } = useQuery<Account[]>({
-    queryKey: ['/api/accounts'],
+    queryKey: ['/api/admin/accounts'],
     queryFn: async () => {
       const { authenticatedFetch } = await import('@/lib/queryClient');
-      const response = await authenticatedFetch('/api/accounts');
+      const response = await authenticatedFetch('/api/admin/accounts');
       return response.ok ? response.json() : [];
     }
   });
@@ -39,7 +42,7 @@ export default function AdminAccountManagement({ onBack }: AccountManagementProp
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [editingAccount, setEditingAccount] = useState<Account | null>(null);
   const [formData, setFormData] = useState({
-    userId: 1,
+    userId: '' as string | number,
     accountType: 'checking' as 'checking' | 'savings' | 'investment',
     accountName: '',
     balance: '0.00',
@@ -68,10 +71,10 @@ export default function AdminAccountManagement({ onBack }: AccountManagementProp
       });
 
       if (response.ok) {
-        queryClient.invalidateQueries({ queryKey: ['/api/accounts'] });
+        queryClient.invalidateQueries({ queryKey: ['/api/admin/accounts'] });
         setShowCreateForm(false);
         setFormData({
-          userId: 1,
+          userId: '',
           accountType: 'checking',
           accountName: '',
           balance: '0.00',
@@ -109,7 +112,7 @@ export default function AdminAccountManagement({ onBack }: AccountManagementProp
       });
 
       if (response.ok) {
-        queryClient.invalidateQueries({ queryKey: ['/api/accounts'] });
+        queryClient.invalidateQueries({ queryKey: ['/api/admin/accounts'] });
         setEditingAccount(null);
         toast({
           title: 'Account Updated',
@@ -137,7 +140,7 @@ export default function AdminAccountManagement({ onBack }: AccountManagementProp
       });
 
       if (response.ok) {
-        queryClient.invalidateQueries({ queryKey: ['/api/accounts'] });
+        queryClient.invalidateQueries({ queryKey: ['/api/admin/accounts'] });
         toast({
           title: 'Account Deleted',
           description: 'Account has been deleted successfully.',
@@ -167,7 +170,9 @@ export default function AdminAccountManagement({ onBack }: AccountManagementProp
   }
 
   return (
-    <div className="p-6">
+    <div className="min-h-screen bg-gray-50 pb-16">
+      <AdminNavHeader current="accounts" />
+      <div className="max-w-7xl mx-auto p-4 sm:p-6">
       <div className="flex items-center gap-4 mb-6">
         <Button onClick={onBack} variant="outline" size="sm">
           <ArrowLeft className="w-4 h-4 mr-2" />
@@ -192,10 +197,10 @@ export default function AdminAccountManagement({ onBack }: AccountManagementProp
                 <div>
                   <h3 className="font-semibold">{account.accountName}</h3>
                   <p className="text-sm text-gray-600">
-                    {account.accountNumber} • {account.accountType.toUpperCase()}
+                    {account?.accountNumber || '—'} • {(account?.accountType || 'checking').toUpperCase()}
                   </p>
                   <p className="text-lg font-bold text-green-600">
-                    {account.currency} {parseFloat(account.balance).toLocaleString()}
+                    {account?.currency || 'USD'} {parseFloat(String(account?.balance || 0)).toLocaleString()}
                   </p>
                   <span className={`text-xs px-2 py-1 rounded ${
                     account.isActive ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'
@@ -233,6 +238,15 @@ export default function AdminAccountManagement({ onBack }: AccountManagementProp
               <CardTitle>Create New Account</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
+              <div>
+                <Label>Customer ID</Label>
+                <Input
+                  type="number"
+                  value={formData.userId}
+                  onChange={(e) => setFormData(prev => ({ ...prev, userId: parseInt(e.target.value) || '' }))}
+                  placeholder="Enter customer's user ID"
+                />
+              </div>
               <div>
                 <Label>Account Type</Label>
                 <Select value={formData.accountType} onValueChange={(value: any) =>
@@ -334,6 +348,7 @@ export default function AdminAccountManagement({ onBack }: AccountManagementProp
           </Card>
         </div>
       )}
+      </div>
     </div>
   );
 }

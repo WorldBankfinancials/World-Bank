@@ -8,10 +8,19 @@ import {
   TrendingUp, 
   PiggyBank,
   Phone,
-  LogOut
+  LogOut,
+  Globe,
+  ArrowLeftRight,
+  KeyRound,
+  Building,
+  Wallet,
+  Smartphone,
+  LayoutGrid,
+  ShieldCheck
 } from "lucide-react";
 import { Link } from "wouter";
 import { useAuth } from '@/contexts/AuthContext';
+import { BankLogo } from "./BankLogo";
 
 interface NavigationMenuProps {
   isOpen: boolean;
@@ -21,36 +30,53 @@ interface NavigationMenuProps {
 export default function NavigationMenu({ isOpen, onClose }: NavigationMenuProps) {
   if (!isOpen) return null;
   
-  const { userProfile } = useAuth();
+  const { userProfile, signOut } = useAuth();
 
   const menuSections = [
     {
       title: "ACCOUNT MANAGEMENT",
       items: [
         { icon: User, label: "Profile Settings", href: "/profile-settings" },
-        { icon: Shield, label: "Security Settings", href: "/security-settings" }
+        { icon: Shield, label: "Security Settings", href: "/security-settings" },
+        { icon: KeyRound, label: "Account Preferences", href: "/account-preferences" },
+        { icon: ShieldCheck, label: "Verification Center", href: "/verification" }
       ]
     },
     {
       title: "BANKING SERVICES", 
       items: [
-        { icon: CreditCard, label: "Credit Cards", href: "/credit-cards" },
+        { icon: CreditCard, label: "Cards & Digital Wallets", href: "/cards" },
         { icon: FileText, label: "Transaction History", href: "/transaction-history" },
-        { icon: FileText, label: "Statements & Reports", href: "/statements-reports" }
+        { icon: FileText, label: "Statements & Reports", href: "/statements-reports" },
+        { icon: Building, label: "Banking Services", href: "/banking-services" },
+        { icon: ArrowLeftRight, label: "Transfer Funds", href: "/transfer-funds" }
       ]
     },
     {
       title: "INVESTMENT & WEALTH",
       items: [
         { icon: TrendingUp, label: "Investment Portfolio", href: "/investment-portfolio" },
-        { icon: PiggyBank, label: "Wealth Management", href: "/wealth-management" }
+        { icon: PiggyBank, label: "Wealth Management", href: "/wealth-management" },
+        { icon: TrendingUp, label: "Investment Trading", href: "/investment-trading" },
+        { icon: Building, label: "Business Banking", href: "/business-banking" }
+      ]
+    },
+    {
+      title: "DIGITAL SERVICES",
+      items: [
+        { icon: Wallet, label: "Digital Wallet", href: "/digital-wallet" },
+        { icon: Smartphone, label: "Mobile Pay", href: "/mobile-pay" },
+        { icon: Globe, label: "International Transfer", href: "/international-transfer" }
       ]
     },
     {
       title: "SUPPORT & HELP",
       items: [
         { icon: LifeBuoy, label: "Support Center", href: "/support-center" },
-        { icon: Phone, label: "Customer Support", href: "/customer-support" }
+        { icon: Phone, label: "Customer Support", href: "/customer-support" },
+        { icon: Shield, label: "Security Center", href: "/security-center" },
+        { icon: Building, label: "Find Branches", href: "/find-branches" },
+        { icon: LogOut, label: "Sign Out", href: "/login" }
       ]
     }
   ];
@@ -61,15 +87,7 @@ export default function NavigationMenu({ isOpen, onClose }: NavigationMenuProps)
         <div className="p-4 border-b bg-gray-50">
           <div className="flex items-center justify-between mb-4">
             <div className="flex flex-col items-center">
-              <img 
-                src="/world-bank-logo.jpeg" 
-                alt="World Bank Logo" 
-                className="w-10 h-10 object-contain"
-                onError={(e) => {
-                  const target = e.target as HTMLImageElement;
-                  target.src = "https://upload.wikimedia.org/wikipedia/en/thumb/8/80/World_Bank_Group_logo.svg/1200px-World_Bank_Group_logo.svg.png";
-                }}
-              />
+              <BankLogo className="w-10 h-10" />
               <span className="font-bold text-gray-900 text-sm mt-1">WORLD BANK</span>
             </div>
             <button onClick={onClose} className="p-2 hover:bg-gray-200 rounded">
@@ -108,7 +126,7 @@ export default function NavigationMenu({ isOpen, onClose }: NavigationMenuProps)
                   </div>
                   <div className="space-y-1">
                     {section.items.map((item, itemIndex) => (
-                      <Link key={itemIndex} href={item.href}>
+                      <Link key={itemIndex} href={item.href} onClick={onClose}>
                         <div className="flex items-center space-x-3 p-3 hover:bg-gray-100 rounded-lg cursor-pointer transition-colors">
                           <item.icon className="w-5 h-5 text-gray-600" />
                           <span className="text-gray-900">{item.label}</span>
@@ -120,10 +138,17 @@ export default function NavigationMenu({ isOpen, onClose }: NavigationMenuProps)
               ))}
 
               <div className="border-t pt-4">
-                <div className="flex items-center space-x-3 p-3 hover:bg-red-50 rounded-lg cursor-pointer text-red-600">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    signOut();
+                  }}
+                  className="w-full flex items-center space-x-3 p-3 hover:bg-red-50 rounded-lg cursor-pointer text-red-600 transition-colors"
+                >
                   <LogOut className="w-5 h-5" />
-                  <span>Sign Out</span>
-                </div>
+                  <span className="font-medium text-sm">Sign Out</span>
+                </button>
               </div>
             </div>
           </div>

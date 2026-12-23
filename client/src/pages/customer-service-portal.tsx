@@ -78,8 +78,8 @@ export default function CustomerServicePortal() {
           <div className="grid md:grid-cols-4 gap-6">
             <div className="text-center">
               <div className="flex items-center justify-center mb-2">
-                <div className="w-3 h-3 bg-green-500 rounded-full mr-2"></div>
-                <span className="font-semibold text-green-600">Online</span>
+                <div className="w-3 h-3 bg-emerald-500 rounded-full mr-2"></div>
+                <span className="font-semibold text-emerald-600">Active</span>
               </div>
               <p className="text-sm text-gray-600">WebSocket Server</p>
             </div>

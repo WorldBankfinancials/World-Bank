@@ -11,10 +11,12 @@ export const config = {
   isProduction: process.env.NODE_ENV === 'production',
   isTesting: process.env.NODE_ENV === 'test',
   
-  // Supabase configuration
-  SUPABASE_URL: process.env.SUPABASE_URL,
-  SUPABASE_ANON_KEY: process.env.SUPABASE_ANON_KEY,
-  SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY,
+  // Supabase configuration (supporting 2026 publishable/secret key model with legacy fallbacks)
+  SUPABASE_URL: process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL,
+  SUPABASE_PUBLISHABLE_KEY: process.env.VITE_SUPABASE_PUBLISHABLE_KEY || process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY,
+  SUPABASE_SECRET_KEY: process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY,
+  SUPABASE_ANON_KEY: process.env.VITE_SUPABASE_PUBLISHABLE_KEY || process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY,
+  SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY,
   
   // Mock data settings for development/testing
   ENABLE_MOCK_DATA: process.env.ENABLE_MOCK_DATA === 'true',

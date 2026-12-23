@@ -7,7 +7,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { PlusCircle, DollarSign } from 'lucide-react';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useToast } from '@/hooks/use-toast';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import AdminNavHeader from '@/components/AdminNavHeader';
 
 interface Account {
   id: number;
@@ -20,6 +21,7 @@ interface Account {
 export default function AdminTransactionCreator() {
   const { t } = useLanguage();
   const { toast } = useToast();
+  const queryClient = useQueryClient();
   const { data: accounts = [] } = useQuery<Account[]>({
     queryKey: ['/api/accounts'],
     queryFn: async () => {
@@ -72,7 +74,7 @@ export default function AdminTransactionCreator() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          accountId: accountId,
+          accountId,
           amount: parsedAmount,
           description,
           type: transactionType
@@ -81,6 +83,7 @@ export default function AdminTransactionCreator() {
 
       if (!response.ok) throw new Error('Failed to create transaction');
 
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/transactions'] });
       toast({
         title: "Success",
         description: `Transaction created successfully`,
@@ -100,8 +103,9 @@ export default function AdminTransactionCreator() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 p-4">
-      <div className="max-w-2xl mx-auto space-y-6">
+    <div className="min-h-screen bg-gray-50 pb-16">
+      <AdminNavHeader current="creator" />
+      <div className="max-w-3xl mx-auto p-4 sm:p-6 space-y-6">
         <div>
           <h1 className="text-3xl font-bold mb-2">{t('create_transaction')}</h1>
           <p className="text-gray-600">{t('create_transactions_description')}</p>

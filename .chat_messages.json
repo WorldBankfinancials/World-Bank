@@ -1,0 +1,26 @@
+[
+  {
+    "id": "msg_welcome_sys",
+    "senderId": 1,
+    "senderName": "World Bank Treasury Officer",
+    "senderRole": "admin",
+    "recipientId": "all",
+    "recipientRole": "customer",
+    "content": "Welcome to World Bank VIP Private Banking Support. A dedicated officer is on standby 24/7 to assist with wire clearances, fund transfers, and ledger inquiries.",
+    "sessionId": "session_default",
+    "isRead": true,
+    "createdAt": "2026-11-03T21:48:12.949Z"
+  },
+  {
+    "id": "msg_1793746749363_sudt2",
+    "senderId": "48",
+    "senderName": "Wei Liu",
+    "senderRole": "admin",
+    "recipientId": "customer",
+    "recipientRole": "customer",
+    "content": "Audit hello",
+    "sessionId": "test-session",
+    "isRead": false,
+    "createdAt": "2026-11-03T22:59:09.363Z"
+  }
+]

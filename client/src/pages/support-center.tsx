@@ -1,5 +1,6 @@
 import type { User } from "@shared/schema";
 import { useState } from "react";
+import { Link } from "wouter";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import { Button } from "@/components/ui/button";
@@ -38,9 +39,8 @@ export default function SupportCenter() {
       <Header user={user} />
       
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold wb-dark">Support Center</h1>
-          <p className="text-wb-text mt-2">Find answers and get help with your banking needs</p>
+        <div className="mb-6">
+          <p className="text-wb-text">Find answers and get help with your institutional banking needs</p>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-8">
@@ -70,12 +70,13 @@ export default function SupportCenter() {
             </CardHeader>
             <CardContent>
               <p className="text-wb-text mb-4">Chat with our support team</p>
-              <Button 
-                onClick={() => setShowLiveChat(true)}
-                className="bg-wb-blue text-white w-full"
-              >
-                Start Chat
-              </Button>
+              <Link href="/live-chat">
+                <Button 
+                  className="bg-wb-blue text-white w-full cursor-pointer"
+                >
+                  Start Chat
+                </Button>
+              </Link>
             </CardContent>
           </Card>
 
@@ -117,11 +118,6 @@ export default function SupportCenter() {
           </CardContent>
         </Card>
       </div>
-
-      <LiveChat 
-        isOpen={showLiveChat} 
-        onClose={() => setShowLiveChat(false)} 
-      />
 
       <Footer />
     </div>

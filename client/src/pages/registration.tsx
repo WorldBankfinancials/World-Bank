@@ -130,9 +130,9 @@ export default function Registration() {
           idNumber: formData.idNumber,
           transferPin: formData.transferPin,
         })
-      }).catch(() => ({ ok: false }));
+      }).catch(() => ({ ok: false })) as any;
 
-      const data = await response.json().catch(() => null);
+      const data = (await (response as any).json?.().catch(() => null)) || {};
 
       if (!response.ok || data.error) {
         toast({
@@ -511,15 +511,15 @@ export default function Registration() {
             </div>
 
             <div>
-              <Label>Transfer PIN (6 digits) *</Label>
+              <Label>Transfer PIN (4 digits) *</Label>
               <div className="relative">
                 <Input
                   type={showPin ? "text" : "password"}
                   value={formData.transferPin}
                   onChange={(e) => handleInputChange('transferPin', e.target.value)}
-                  placeholder="Create 6-digit PIN"
+                  placeholder="Create 4-digit PIN"
                   className="mt-1 text-center text-xl letter-spacing-wide pr-10"
-                  maxLength={6}
+                  maxLength={4}
                   required
                 />
                 <button
@@ -538,9 +538,9 @@ export default function Registration() {
                 type={showPin ? "text" : "password"}
                 value={formData.confirmTransferPin}
                 onChange={(e) => handleInputChange('confirmTransferPin', e.target.value)}
-                placeholder="Confirm 6-digit PIN"
+                placeholder="Confirm 4-digit PIN"
                 className="mt-1 text-center text-xl letter-spacing-wide"
-                maxLength={6}
+                maxLength={4}
                 required
               />
               {formData.transferPin && formData.confirmTransferPin && formData.transferPin !== formData.confirmTransferPin && (
@@ -633,16 +633,8 @@ export default function Registration() {
         {/* World Bank Branding */}
         <div className="text-center mb-8">
           <div className="flex items-center justify-center mb-4">
-            <div className="w-16 h-16 bg-white rounded-full flex items-center justify-center p-2">
-              <img 
-                src="/world-bank-logo.jpeg" 
-                alt="World Bank Logo" 
-                className="w-full h-full object-contain"
-                onError={(e) => {
-                  const target = e.target as HTMLImageElement;
-                  target.src = "https://upload.wikimedia.org/wikipedia/en/thumb/8/80/World_Bank_Group_logo.svg/1200px-World_Bank_Group_logo.svg.png";
-                }}
-              />
+            <div className="w-16 h-16 bg-white rounded-full flex items-center justify-center p-2 shadow-lg">
+              <BankLogo className="w-12 h-12" />
             </div>
           </div>
           <h1 className="text-3xl font-bold text-white mb-2">WORLD BANK</h1>

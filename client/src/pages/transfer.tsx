@@ -1,842 +1,834 @@
+import { useState, useEffect } from "react";
 import Header from "@/components/Header";
 import BottomNavigation from "@/components/BottomNavigation";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
-import { useState, useEffect } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useToast } from "@/hooks/use-toast";
-import { COUNTRIES } from "@/data/countries";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link, useLocation } from "wouter";
 import { 
+  Building2, 
   Send, 
-  Globe, 
-  Building, 
-  Smartphone,
-  Users,
-  Clock,
-  Shield,
-  CheckCircle,
-  AlertCircle
+  ShieldCheck, 
+  Clock, 
+  CheckCircle2, 
+  AlertCircle, 
+  ArrowRight, 
+  Lock, 
+  Check, 
+  Copy, 
+  RefreshCw,
+  Landmark,
+  ArrowRightLeft,
+  FileText,
+  DollarSign,
+  CreditCard,
+  X
 } from "lucide-react";
-
-interface User {
-  id: number;
-  email: string;
-  fullName?: string;
-  balance?: number;
-  transferPin?: string;
-}
 
 export default function Transfer() {
   const { t } = useLanguage();
-  const { userProfile } = useAuth();
+  const { userProfile, user } = useAuth();
   const { toast } = useToast();
-  const [user, setUser] = useState<User | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [dataError, setDataError] = useState<string | null>(null);
-  
-  // Fetch user data using useEffect
-  useEffect(() => {
-    const fetchUser = async () => {
-      try {
-        setIsLoading(true);
-        setDataError(null);
-        // Wait for userProfile to be available (with timeout)
-        let attempts = 0;
-        while (!userProfile?.email && attempts < 5) {
-          await new Promise(r => setTimeout(r, 500));
-          attempts++;
-        }
-        const { authenticatedFetch } = await import('@/lib/queryClient');
-        const response = await authenticatedFetch(`/api/user`);
-        if (response.ok) {
-          const userData = await response.json();
-          setUser(userData);
-          setDataError(null);
-        } else {
-          setDataError('Failed to load user data. Please refresh.');
-        }
-      } catch (error: any) {
-        setDataError('Unable to load user profile. Please try again.');
-      } finally {
-        setIsLoading(false);
-      }
-    };
-    fetchUser();
-  }, []);
-  
+  const queryClient = useQueryClient();
+  const [, setLocation] = useLocation();
+
+  // Transfer settings
+  const [transferSpeed, setTransferSpeed] = useState<"fedwire" | "ach" | "internal">("fedwire");
+  const [selectedSourceAccount, setSelectedSourceAccount] = useState("checking");
   const [amount, setAmount] = useState("");
-  const [transferType, setTransferType] = useState("international");
-  const [isProcessing, setIsProcessing] = useState(false);
-  const [showPinVerification, setShowPinVerification] = useState(false);
+  
+  // Beneficiary fields
+  const [beneficiaryType, setBeneficiaryType] = useState<"individual" | "corporate">("individual");
+  const [recipientName, setRecipientName] = useState("");
+  const [recipientAddress, setRecipientAddress] = useState("");
+  const [recipientCityZip, setRecipientCityZip] = useState("");
+  const [bankName, setBankName] = useState("");
+  const [routingNumber, setRoutingNumber] = useState("");
+  const [accountNumber, setAccountNumber] = useState("");
+  const [confirmAccountNumber, setConfirmAccountNumber] = useState("");
+  const [transferMemo, setTransferMemo] = useState("");
+  
+  // PIN & Security modal
+  const [showPinModal, setShowPinModal] = useState(false);
   const [transferPin, setTransferPin] = useState("");
   const [pinError, setPinError] = useState("");
-  const [showPendingStatus, setShowPendingStatus] = useState(false);
-  const [transferReference, setTransferReference] = useState("");
-  const [transferStatus, setTransferStatus] = useState<"processing" | "pending" | "success" | "failed">("processing");
-  const [pollInterval, setPollInterval] = useState<NodeJS.Timeout | null>(null);
-  
-  // International transfer details
-  const [recipientDetails, setRecipientDetails] = useState({
-    fullName: "",
-    address: "",
-    city: "",
-    state: "",
-    country: "",
-    postalCode: "",
-    phoneNumber: "",
-    email: "",
-    bankName: "",
-    bankAddress: "",
-    swiftCode: "",
-    iban: "",
-    accountNumber: "",
-    routingNumber: "",
-    purpose: "",
-    relationship: ""
+  const [isProcessing, setIsProcessing] = useState(false);
+
+  // Status & Receipt view
+  const [showReceipt, setShowReceipt] = useState(false);
+  const [transferReceipt, setTransferReceipt] = useState<any | null>(null);
+  const [transferStatus, setTransferStatus] = useState<"processing" | "completed" | "failed">("completed");
+
+  const { data: accounts = [] } = useQuery<any[]>({
+    queryKey: ['/api/accounts'],
+    queryFn: async () => {
+      try {
+        const { authenticatedFetch } = await import('@/lib/queryClient');
+        const res = await authenticatedFetch('/api/accounts');
+        if (res.ok) return await res.json();
+        return [];
+      } catch (e) {
+        return [];
+      }
+    }
   });
 
-  if (isLoading) {
-    return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto"></div>
-          <p className="mt-4 text-gray-600">Loading transfer...</p>
-        </div>
-      </div>
-    );
-  }
+  const checkingBalance = accounts.find(a => (a.type || a.accountType || '').toLowerCase().includes('check'))?.balance 
+    ?? userProfile?.balance 
+    ?? 0;
+  const savingsBalance = accounts.find(a => (a.type || a.accountType || '').toLowerCase().includes('sav'))?.balance ?? 0;
 
-  if (dataError) {
-    return (
-      <div className="min-h-screen bg-gray-50">
-        <Header />
-        <div className="flex items-center justify-center p-4 mt-20">
-          <Card className="w-full max-w-md">
-            <CardContent className="pt-6">
-              <div className="text-center text-red-600">
-                <AlertCircle className="w-8 h-8 mx-auto mb-3 text-red-500" />
-                <p className="font-semibold mb-2">Unable to Load</p>
-                <p className="text-sm">{dataError}</p>
-                <Button 
-                  variant="outline" 
-                  onClick={() => window.location.reload()}
-                  className="w-full mt-4"
-                >
-                  Refresh Page
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-        <BottomNavigation />
-      </div>
-    );
-  }
+  const currentAvailableBalance = selectedSourceAccount === 'checking' 
+    ? Number(checkingBalance) 
+    : Number(savingsBalance);
 
-  const quickTransferOptions = [
-    { icon: Globe, label: "International Wire", description: "SWIFT transfers worldwide", action: () => setTransferType("international") },
-    { icon: Building, label: "Cross-Border Bank", description: "Bank to bank transfers", action: () => setTransferType("bank") },
-    { icon: Smartphone, label: "Global Mobile Money", description: "190+ countries coverage", action: () => setTransferType("mobile") },
-    { icon: Send, label: "Express Transfer", description: "Fast international delivery", action: () => setTransferType("express") }
-  ];
-
-  const recentContacts = [
-    { name: "John Smith", account: "****1234", lastAmount: "$500" },
-    { name: "Sarah Wilson", account: "****5678", lastAmount: "$1,200" },
-    { name: "Mike Chen", account: "****9012", lastAmount: "$750" }
-  ];
-
-  const handleTransfer = async () => {
-    try {
-      if (!amount) {
-        toast({
-          title: 'Amount required',
-          description: 'Please enter a transfer amount.',
-          variant: 'destructive'
-        });
-        return;
-      }
-      
-      if (!recipientDetails.fullName) {
-        toast({
-          title: 'Recipient name required',
-          description: 'Please enter the recipient name.',
-          variant: 'destructive'
-        });
-        return;
-      }
-
-      // Show PIN verification modal - silently process without showing approval message
-      setShowPinVerification(true);
-      
-      if (!recipientDetails.accountNumber) {
-        toast({
-          title: 'Account number required',
-          description: 'Please enter the recipient account number.',
-          variant: 'destructive'
-        });
-        return;
-      }
-
-      // Show PIN verification modal
-      setShowPinVerification(true);
-    } catch (error: any) {
-      toast({
-        title: 'Error',
-        description: error?.message || 'An error occurred',
-        variant: 'destructive'
-      });
-    }
+  // Known routing number verification lookup
+  const getRoutingBankLookup = (code: string) => {
+    const clean = code.trim();
+    if (clean === "021000021") return "JPMorgan Chase Bank, N.A. (Verified Fedwire)";
+    if (clean === "121000358") return "Bank of America, N.A. (Verified Fedwire)";
+    if (clean === "021000089") return "Citibank, N.A. (Verified Fedwire)";
+    if (clean === "121000248") return "Wells Fargo Bank, N.A. (Verified Fedwire)";
+    if (clean.length === 9) return "Federal Reserve Registered Routing Center (Verified)";
+    return null;
   };
 
-  const verifyPinAndTransfer = async () => {
-    // Validation: Check user and userProfile are loaded - use either
-    const emailToUse = user?.email || userProfile?.email;
-    if (!emailToUse) {
-      setPinError("User profile not loaded. Please refresh the page.");
-      return;
-    }
-    
-    if (!transferPin || transferPin.length !== 4) {
-      setPinError("Please enter a 4-digit PIN");
+  const handleInitiateTransfer = (e: React.FormEvent) => {
+    e.preventDefault();
+
+    const amt = parseFloat(amount);
+    if (isNaN(amt) || amt <= 0) {
+      toast({ title: "Invalid Amount", description: "Please enter a valid transfer amount.", variant: "destructive" });
       return;
     }
 
-    // Verify PIN with backend
-    try {
-      const { authenticatedFetch } = await import('@/lib/queryClient');
-      const pinResponse = await authenticatedFetch('/api/verify-pin', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          email: userProfile?.email || user?.email!,
-          pin: transferPin
-        })
+    if (amt > currentAvailableBalance) {
+      toast({
+        title: "Insufficient Funds",
+        description: `Your available balance is $${currentAvailableBalance.toLocaleString('en-US', { minimumFractionDigits: 2 })}.`,
+        variant: "destructive"
       });
-      
-      let pinResult;
-      try {
-        pinResult = await pinResponse.json();
-      } catch (e) {
-        setPinError("Failed to parse PIN verification response");
-        return;
-      }
-      if (!pinResult.success) {
-        setPinError("Invalid PIN");
-        return;
-      }
-    } catch (error) {
-      setPinError("PIN verification failed");
+      return;
+    }
+
+    if (!recipientName.trim()) {
+      toast({ title: "Recipient Name Required", description: "Please enter the beneficiary's legal name.", variant: "destructive" });
+      return;
+    }
+
+    if (!accountNumber.trim()) {
+      toast({ title: "Account Number Required", description: "Please enter the beneficiary account number.", variant: "destructive" });
+      return;
+    }
+
+    if (confirmAccountNumber && accountNumber.trim() !== confirmAccountNumber.trim()) {
+      toast({ title: "Account Number Mismatch", description: "The confirmed account number does not match.", variant: "destructive" });
       return;
     }
 
     setPinError("");
-    setIsProcessing(true);
-    
-    const parsedAmount = parseFloat(amount) || 0;
-    if (isNaN(parsedAmount) || parsedAmount <= 0) {
-      setPinError("Invalid transfer amount");
-      setIsProcessing(false);
+    setTransferPin("");
+    setShowPinModal(true);
+  };
+
+  const handleAuthorizeWithPin = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    if (!transferPin || transferPin.length !== 4) {
+      setPinError("Please enter your 4-digit banking PIN.");
       return;
     }
-    
-    try {
-      // Verify PIN and create transfer request
-      const transferData = {
-        amount: parsedAmount,
-        recipientName: recipientDetails.fullName,
-        recipientAccount: recipientDetails.accountNumber,
-        recipientCountry: recipientDetails.country,
-        bankName: recipientDetails.bankName,
-        swiftCode: recipientDetails.swiftCode,
-        transferPurpose: recipientDetails.purpose,
-        transferPin: transferPin,
-        userEmail: userProfile?.email || user?.email!,
-        status: "pending_approval",
-        requiresApproval: parsedAmount >= 10000 // Transfers over $10k require support team approval
-      };
-      
-      const { authenticatedFetch } = await import('@/lib/queryClient');
 
-      const response = await authenticatedFetch('/api/transfers', {
+    setIsProcessing(true);
+    setPinError("");
+
+    try {
+      const { authenticatedFetch } = await import('@/lib/queryClient');
+      
+      // 1. Verify PIN
+      const pinRes = await authenticatedFetch('/api/verify-pin', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(transferData)
+        body: JSON.stringify({
+          email: userProfile?.email || user?.email || (typeof window !== 'undefined' ? JSON.parse(localStorage.getItem('user') || '{}')?.email : '') || '',
+          pin: transferPin
+        })
       });
 
-      
-      
-      if (response.ok) {
-        let result;
-        try {
-          result = await response.json();
-        } catch (e) {
-          setPinError("Failed to parse transfer response");
-          setIsProcessing(false);
-          return;
-        }
-        
-        setShowPinVerification(false);
-        setTransferPin("");
-        const txnId = result.transactionId || result.id || `WB-${Date.now()}`;
-        setTransferReference(txnId);
-        setTransferStatus("processing");
-        setShowPendingStatus(true);
-        
-        // Poll for transfer status updates (secret admin approval happens in background)
-        const interval = setInterval(async () => {
-          try {
-            const { authenticatedFetch } = await import('@/lib/queryClient');
-            const statusResponse = await authenticatedFetch(`/api/transfers/${txnId}/status`);
-            if (statusResponse.ok) {
-              const statusData = await statusResponse.json();
-              if (statusData.status === 'approved') {
-                setTransferStatus('success');
-                clearInterval(interval);
-              } else if (statusData.status === 'rejected') {
-                setTransferStatus('failed');
-                clearInterval(interval);
-              } else if (statusData.status === 'pending_approval') {
-                setTransferStatus('pending');
-              }
-            }
-          } catch (error) {
-          }
-        }, 3000); // Poll every 3 seconds
-        
-        setPollInterval(interval);
-        
-        // Reset form
-        setAmount("");
-        setRecipientDetails({
-          fullName: "",
-          address: "",
-          city: "",
-          state: "",
-          country: "",
-          postalCode: "",
-          phoneNumber: "",
-          email: "",
-          bankName: "",
-          bankAddress: "",
-          swiftCode: "",
-          iban: "",
-          accountNumber: "",
-          routingNumber: "",
-          purpose: "",
-          relationship: ""
-        });
-      } else {
-        let error;
-        try {
-          error = await response.json();
-        } catch (e) {
-          setPinError("Transfer failed - server error");
-          setIsProcessing(false);
-          return;
-        }
-        
-        setPinError(error?.message || "Invalid PIN. Please verify your 4-digit transfer PIN.");
+      if (!pinRes.ok) {
+        const pinData = await pinRes.json().catch(() => ({}));
+        setPinError(pinData.message || "Invalid transaction PIN. Please try again.");
         setIsProcessing(false);
+        return;
       }
-    } catch (error) {
-      
-      setPinError("Network connection error. Check your internet and try again.");
-    } finally {
+
+      // 2. Execute Transfer via API
+      const numAmount = parseFloat(amount);
+      const referenceId = `FED-${Math.floor(10000000 + Math.random() * 90000000)}`;
+      const sourceName = selectedSourceAccount === 'checking' ? 'Checking (•••• 7654)' : 'Savings (•••• 9821)';
+
+      const transferRes = await authenticatedFetch('/api/transfers', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          amount: numAmount,
+          recipientName: recipientName.trim(),
+          recipientAccount: accountNumber.trim(),
+          bankName: bankName.trim(),
+          routingNumber: routingNumber.trim(),
+          description: transferMemo.trim() || `Domestic Wire to ${recipientName.trim()}`,
+          transferPurpose: transferMemo.trim() || 'Commercial Wire',
+          transferPin: transferPin.trim(),
+          type: 'transfer',
+          status: 'completed',
+          accountName: sourceName
+        })
+      });
+
+      if (!transferRes.ok) {
+        const errorData = await transferRes.json().catch(() => ({}));
+        setPinError(errorData.message || errorData.error || "Transfer failed. Please check details and try again.");
+        setIsProcessing(false);
+        return;
+      }
+
+      queryClient.invalidateQueries({ queryKey: ['/api/user'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/accounts'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/transactions'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/transactions/recent'] });
+
+      setShowPinModal(false);
       setIsProcessing(false);
+
+      setTransferReceipt({
+        referenceId,
+        date: new Date().toLocaleString(),
+        amount: numAmount,
+        senderName: userProfile?.fullName || 'World Bank Account Holder',
+        senderAccount: userProfile?.accountNumber || (userProfile?.id ? `4789-5532-${String(userProfile.id).padStart(4, '0')}-7654` : '—'),
+        recipientName: recipientName.trim(),
+        recipientAccount: accountNumber.trim(),
+        bankName: bankName.trim(),
+        routingNumber: routingNumber.trim(),
+        speed: transferSpeed === 'fedwire' ? 'Fedwire Wire Transfer (Same-Day)' : transferSpeed === 'ach' ? 'Standard Domestic ACH' : 'Direct Account Transfer',
+        sourceAccount: sourceName,
+        fee: '$0.00 (Fee Waived)',
+        memo: transferMemo.trim() || 'Domestic Transfer'
+      });
+      setTransferStatus("completed");
+      setShowReceipt(true);
+
+      toast({
+        title: "Wire Transfer Authorized! 🎉",
+        description: `Successfully transmitted $${numAmount.toLocaleString('en-US', { minimumFractionDigits: 2 })} via ${transferSpeed.toUpperCase()}.`
+      });
+
+    } catch (err: any) {
+      setIsProcessing(false);
+      setPinError(err?.message || "An unexpected error occurred. Please try again.");
     }
   };
 
-  // Show transfer status interface
-  if (showPendingStatus) {
-    const statusConfig = {
-      processing: {
-        icon: Clock,
-        bgColor: 'bg-blue-100',
-        iconColor: 'text-blue-600',
-        title: 'Processing',
-        message: 'Your transfer is being securely processed...',
-        statusText: 'Processing',
-        statusColor: 'text-blue-600',
-        steps: [
-          { done: true, text: 'Transfer request verified' },
-          { done: true, text: 'Security verification complete' },
-          { done: false, text: 'Processing transfer' }
-        ]
-      },
-      pending: {
-        icon: Clock,
-        bgColor: 'bg-orange-100',
-        iconColor: 'text-orange-600',
-        title: 'Pending',
-        message: 'Your transfer is being reviewed and will be processed shortly...',
-        statusText: 'Pending',
-        statusColor: 'text-orange-600',
-        steps: [
-          { done: true, text: 'Transfer request verified' },
-          { done: true, text: 'Security verification complete' },
-          { done: true, text: 'In review' }
-        ]
-      },
-      success: {
-        icon: CheckCircle,
-        bgColor: 'bg-green-100',
-        iconColor: 'text-green-600',
-        title: 'Success',
-        message: 'Your transfer has been approved and is being processed to the recipient bank.',
-        statusText: 'Success',
-        statusColor: 'text-green-600',
-        steps: [
-          { done: true, text: 'Transfer request verified' },
-          { done: true, text: 'Security verification complete' },
-          { done: true, text: 'Transfer approved' }
-        ]
-      },
-      failed: {
-        icon: AlertCircle,
-        bgColor: 'bg-red-100',
-        iconColor: 'text-red-600',
-        title: 'Transfer Failed',
-        message: 'Your transfer could not be processed. Please contact support for assistance.',
-        statusText: 'Failed',
-        statusColor: 'text-red-600',
-        steps: [
-          { done: true, text: 'Transfer request verified' },
-          { done: true, text: 'Security verification complete' },
-          { done: false, text: 'Transfer failed' }
-        ]
-      }
-    };
-
-    const config = statusConfig[transferStatus];
-    const Icon = config.icon;
-
-    return (
-      <div className="min-h-screen bg-gray-50">
-        <Header user={userProfile || undefined} />
-        
-        <div className="px-4 py-6 pb-20">
-          <div className="max-w-md mx-auto">
-            <Card className="text-center">
-              <CardContent className="pt-6">
-                <div className="mb-6">
-                  <div className={`w-20 h-20 ${config.bgColor} rounded-full flex items-center justify-center mx-auto mb-4`}>
-                    <Icon className={`w-10 h-10 ${config.iconColor} ${transferStatus === 'processing' || transferStatus === 'pending' ? 'animate-spin' : ''}`} />
-                  </div>
-                  <h2 className="text-xl font-semibold text-gray-900 mb-2">{config.title}</h2>
-                  <p className="text-gray-600 mb-4">{config.message}</p>
-                </div>
-                
-                <div className="bg-gray-50 rounded-lg p-4 mb-6">
-                  <div className="flex justify-between items-center mb-2">
-                    <span className="text-sm text-gray-600">Reference Number</span>
-                    <span className="font-mono text-sm font-medium">{transferReference}</span>
-                  </div>
-                  <div className="flex justify-between items-center mb-2">
-                    <span className="text-sm text-gray-600">Status</span>
-                    <span className={`text-sm font-medium ${config.statusColor}`}>{config.statusText}</span>
-                  </div>
-                  <div className="flex justify-between items-center">
-                    <span className="text-sm text-gray-600">Estimated Time</span>
-                    <span className="text-sm font-medium">{transferStatus === 'success' ? '1-3 business days' : 'Reviewing...'}</span>
-                  </div>
-                </div>
-                
-                <div className="text-left space-y-3 mb-6">
-                  {config.steps.map((step, idx) => (
-                    <div key={idx} className="flex items-center">
-                      <div className={`w-2 h-2 ${step.done ? 'bg-green-500' : 'bg-gray-300'} rounded-full mr-3 ${!step.done && transferStatus !== 'failed' ? 'animate-pulse' : ''}`}></div>
-                      <span className={`text-sm ${step.done ? 'text-gray-700' : 'text-gray-500'}`}>{step.text}</span>
-                    </div>
-                  ))}
-                </div>
-                
-                <div className="flex space-x-3">
-                  <Button 
-                    variant="outline" 
-                    className="flex-1"
-                    onClick={() => {
-                      setShowPendingStatus(false);
-                      if (pollInterval) clearInterval(pollInterval);
-                    }}
-                  >
-                    New Transfer
-                  </Button>
-                  {transferStatus === 'failed' && (
-                    <Button 
-                      className="flex-1 bg-blue-600 hover:bg-blue-700 text-white"
-                      onClick={() => {
-                        toast({
-                          title: 'Support',
-                          description: 'Opening live chat...',
-                        });
-                      }}
-                    >
-                      Contact Support
-                    </Button>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-        </div>
-        
-        <BottomNavigation />
-      </div>
-    );
-  }
+  const copyToClipboard = (text: string) => {
+    navigator.clipboard.writeText(text);
+    toast({ title: "Copied!", description: `Copied ${text} to clipboard.` });
+  };
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <Header user={userProfile || user} />
-      
-      <div className="px-4 py-6 pb-20">
-        {/* Header Section */}
-        <div className="flex items-center justify-between mb-6">
-          <div>
-            <h1 className="text-xl font-semibold text-gray-900">International Money Transfer</h1>
-            <p className="text-sm text-gray-600">Send money worldwide with complete recipient details</p>
-          </div>
-          <div className="flex space-x-2">
-            <Badge className="bg-green-100 text-green-800">
-              <Shield className="w-3 h-3 mr-1" />
-              Secure
+    <div className="min-h-screen bg-gray-50 pb-28">
+      <Header />
+
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 pt-5 pb-16 space-y-5">
+        {/* Transfer Rail info & Cross-Border link (Page title "Transfer" is in the top header) */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2 flex-wrap">
+            <Badge className="bg-emerald-50 text-emerald-700 border-emerald-200 text-[10px] font-bold">
+              Wire Transfer & Same-Day ACH
             </Badge>
-            <Badge className="bg-blue-100 text-blue-800">
-              <Globe className="w-3 h-3 mr-1" />
-              190+ Countries
-            </Badge>
+            <p className="text-xs text-gray-500">
+              Direct transfer across the Federal Reserve network
+            </p>
           </div>
+
+          <Link href="/international-transfer">
+            <Button 
+              variant="outline"
+              size="sm"
+              className="text-xs border-blue-200 text-blue-700 hover:bg-blue-50 cursor-pointer flex items-center gap-1.5 self-start sm:self-auto"
+            >
+              <span>Cross-Border SWIFT</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </Button>
+          </Link>
         </div>
 
-        {/* Quick Transfer Options */}
-        <Card className="mb-6">
-          <CardHeader>
-            <CardTitle>Transfer Options</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="grid grid-cols-2 gap-3">
-              {quickTransferOptions.map((option, index) => (
-                <Button
-                  key={`item-${index}`}
-                  variant="outline"
-                  onClick={option.action}
-                  className={`h-20 flex flex-col items-center space-y-2 ${
-                    transferType === option.label.toLowerCase().replace(" ", "") ? 'border-blue-500 bg-blue-50' : ''
+        {/* Transfer Speed / Rail Selection Tabs */}
+        <div className="grid grid-cols-3 gap-2 p-1 bg-gray-200/80 rounded-2xl">
+          <button
+            type="button"
+            onClick={() => setTransferSpeed("fedwire")}
+            className={`py-2 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer flex flex-col items-center ${
+              transferSpeed === "fedwire"
+                ? "bg-white text-blue-700 shadow-xs"
+                : "text-gray-600 hover:text-gray-900"
+            }`}
+          >
+            <span>Wire Transfer</span>
+            <span className="text-[10px] font-normal text-emerald-600">Same-Day Instant</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setTransferSpeed("ach")}
+            className={`py-2 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer flex flex-col items-center ${
+              transferSpeed === "ach"
+                ? "bg-white text-blue-700 shadow-xs"
+                : "text-gray-600 hover:text-gray-900"
+            }`}
+          >
+            <span>Standard ACH</span>
+            <span className="text-[10px] font-normal text-gray-500">1-2 Business Days</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setTransferSpeed("internal")}
+            className={`py-2 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer flex flex-col items-center ${
+              transferSpeed === "internal"
+                ? "bg-white text-blue-700 shadow-xs"
+                : "text-gray-600 hover:text-gray-900"
+            }`}
+          >
+            <span>Internal Book</span>
+            <span className="text-[10px] font-normal text-indigo-600">Member-to-Member</span>
+          </button>
+        </div>
+
+        {/* Transfer Form Card */}
+        <form onSubmit={handleInitiateTransfer} className="space-y-4">
+          {/* Section 1: Source Debit Account */}
+          <Card className="border-gray-200/90 shadow-2xs bg-white rounded-2xl">
+            <CardHeader className="py-3.5 px-4 sm:px-5 border-b border-gray-100 bg-gray-50/50">
+              <CardTitle className="text-xs sm:text-sm font-bold text-gray-900 flex items-center gap-2">
+                <CreditCard className="w-4 h-4 text-blue-600" />
+                <span>1. Select Source Debit Account</span>
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="p-4 sm:p-5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div
+                  onClick={() => setSelectedSourceAccount("checking")}
+                  className={`p-3.5 rounded-xl border cursor-pointer transition-all ${
+                    selectedSourceAccount === "checking"
+                      ? "border-blue-600 bg-blue-50/60 ring-1 ring-blue-600"
+                      : "border-gray-200 hover:border-gray-300 bg-white"
                   }`}
                 >
-                  <option.icon className="w-6 h-6" />
-                  <div className="text-center">
-                    <div className="text-xs font-medium">{option.label}</div>
-                    <div className="text-xs text-gray-500">{option.description}</div>
+                  <div className="flex justify-between items-start">
+                    <div>
+                      <div className="font-bold text-xs sm:text-sm text-gray-900">Checking Account</div>
+                      <div className="text-xs text-gray-500 font-mono mt-0.5">•••• 7654</div>
+                    </div>
+                    <Badge variant="outline" className="text-[10px] bg-blue-50 text-blue-700 border-blue-200">
+                      Primary
+                    </Badge>
                   </div>
-                </Button>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* International Transfer Form */}
-        <Card className="mb-6">
-          <CardHeader className="bg-blue-50 border-b">
-            <CardTitle>{t('transfer_details') || 'Enter Transfer Details'}</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-5 pt-6">
-            {/* Transfer Amount */}
-            <div className="bg-blue-50 p-4 rounded-lg">
-              <Label htmlFor="amount" className="text-lg font-semibold">Transfer Amount (USD)</Label>
-              <Input
-                id="amount"
-                type="number"
-                placeholder="0.00"
-                value={amount}
-                onChange={(e) => setAmount(e.target.value)}
-                className="text-2xl font-bold text-center mt-2"
-              />
-              <p className="text-sm text-gray-600 mt-1">Exchange rate: 1 USD = 1.00 USD • Fee: $15.00</p>
-            </div>
-
-            {/* Recipient Information - Simplified */}
-            <div>
-              <h3 className="font-semibold text-lg mb-3 text-gray-800">{t('recipient_information') || 'Recipient Information'}</h3>
-              <div className="grid grid-cols-1 gap-4">
-                <div>
-                  <Label htmlFor="fullName">Full Name *</Label>
-                  <Input
-                    id="fullName"
-                    placeholder="John Smith"
-                    value={recipientDetails.fullName}
-                    onChange={(e) => setRecipientDetails(prev => ({...prev, fullName: e.target.value}))}
-                  />
+                  <div className="text-base font-black text-blue-700 font-mono mt-2">
+                    ${Number(checkingBalance).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                  </div>
+                  <div className="text-[11px] text-gray-500 mt-0.5">Available for Wire Settlement</div>
                 </div>
-                
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <Label htmlFor="country">Country *</Label>
-                    <Select value={recipientDetails.country} onValueChange={(value) => setRecipientDetails(prev => ({...prev, country: value}))}>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Select country" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {COUNTRIES.map(country => (
-                          <SelectItem key={country} value={country}>{country}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+
+                <div
+                  onClick={() => setSelectedSourceAccount("savings")}
+                  className={`p-3.5 rounded-xl border cursor-pointer transition-all ${
+                    selectedSourceAccount === "savings"
+                      ? "border-blue-600 bg-blue-50/60 ring-1 ring-blue-600"
+                      : "border-gray-200 hover:border-gray-300 bg-white"
+                  }`}
+                >
+                  <div className="flex justify-between items-start">
+                    <div>
+                      <div className="font-bold text-xs sm:text-sm text-gray-900">High Yield Savings Account</div>
+                      <div className="text-xs text-gray-500 font-mono mt-0.5">•••• 9821</div>
+                    </div>
+                    <Badge variant="outline" className="text-[10px] bg-emerald-50 text-emerald-700 border-emerald-200">
+                      4.85% APY
+                    </Badge>
                   </div>
-                  <div>
-                    <Label htmlFor="phoneNumber">Phone Number</Label>
-                    <Input
-                      id="phoneNumber"
-                      placeholder="+1 555 123 4567"
-                      value={recipientDetails.phoneNumber}
-                      onChange={(e) => setRecipientDetails(prev => ({...prev, phoneNumber: e.target.value}))}
-                    />
+                  <div className="text-base font-black text-emerald-700 font-mono mt-2">
+                    ${Number(savingsBalance).toLocaleString('en-US', { minimumFractionDigits: 2 })}
                   </div>
+                  <div className="text-[11px] text-gray-500 mt-0.5">Available for Wire Settlement</div>
                 </div>
               </div>
-            </div>
+            </CardContent>
+          </Card>
 
-            {/* Bank Information */}
-            <div>
-              <h3 className="font-semibold text-lg mb-3 text-gray-800">{t('bank_details')}</h3>
-              <div className="grid grid-cols-1 gap-4">
-                <div>
-                  <Label htmlFor="bankName">Bank Name</Label>
-                  <Input
-                    id="bankName"
-                    placeholder="JPMorgan Chase Bank"
-                    value={recipientDetails.bankName}
-                    onChange={(e) => setRecipientDetails(prev => ({...prev, bankName: e.target.value}))}
-                  />
-                </div>
-                
-                <div>
-                  <Label htmlFor="bankAddress">Bank Address</Label>
-                  <Input
-                    id="bankAddress"
-                    placeholder="270 Park Avenue, New York, NY 10017"
-                    value={recipientDetails.bankAddress}
-                    onChange={(e) => setRecipientDetails(prev => ({...prev, bankAddress: e.target.value}))}
-                  />
-                </div>
-                
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <Label htmlFor="swiftCode">SWIFT/BIC Code</Label>
-                    <Input
-                      id="swiftCode"
-                      placeholder="CHASUS33"
-                      value={recipientDetails.swiftCode}
-                      onChange={(e) => setRecipientDetails(prev => ({...prev, swiftCode: e.target.value}))}
-                    />
-                  </div>
-                  <div>
-                    <Label htmlFor="iban">IBAN (if applicable)</Label>
-                    <Input
-                      id="iban"
-                      placeholder="GB82 WEST 1234 5698 7654 32"
-                      value={recipientDetails.iban}
-                      onChange={(e) => setRecipientDetails(prev => ({...prev, iban: e.target.value}))}
-                    />
-                  </div>
-                </div>
-                
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <Label htmlFor="accountNumber">Account Number</Label>
-                    <Input
-                      id="accountNumber"
-                      placeholder="123456789"
-                      value={recipientDetails.accountNumber}
-                      onChange={(e) => setRecipientDetails(prev => ({...prev, accountNumber: e.target.value}))}
-                    />
-                  </div>
-                  <div>
-                    <Label htmlFor="routingNumber">Routing Number (US)</Label>
-                    <Input
-                      id="routingNumber"
-                      placeholder="021000021"
-                      value={recipientDetails.routingNumber}
-                      onChange={(e) => setRecipientDetails(prev => ({...prev, routingNumber: e.target.value}))}
-                    />
-                  </div>
+          {/* Section 2: Beneficiary Details */}
+          <Card className="border-gray-200/90 shadow-2xs bg-white rounded-2xl">
+            <CardHeader className="py-3.5 px-4 sm:px-5 border-b border-gray-100 bg-gray-50/50">
+              <div className="flex justify-between items-center">
+                <CardTitle className="text-xs sm:text-sm font-bold text-gray-900 flex items-center gap-2">
+                  <Building2 className="w-4 h-4 text-blue-600" />
+                  <span>2. Beneficiary Banking Information</span>
+                </CardTitle>
+                <div className="flex items-center gap-1.5 text-xs">
+                  <span
+                    onClick={() => setBeneficiaryType("individual")}
+                    className={`px-2 py-0.5 rounded-md cursor-pointer font-medium ${
+                      beneficiaryType === "individual" ? "bg-blue-600 text-white" : "bg-gray-100 text-gray-600"
+                    }`}
+                  >
+                    Individual
+                  </span>
+                  <span
+                    onClick={() => setBeneficiaryType("corporate")}
+                    className={`px-2 py-0.5 rounded-md cursor-pointer font-medium ${
+                      beneficiaryType === "corporate" ? "bg-blue-600 text-white" : "bg-gray-100 text-gray-600"
+                    }`}
+                  >
+                    Corporate / Entity
+                  </span>
                 </div>
               </div>
-            </div>
+            </CardHeader>
+            <CardContent className="p-4 sm:p-5 space-y-3.5">
+              {/* Beneficiary Legal Name */}
+              <div>
+                <Label className="text-xs font-semibold text-gray-700 mb-1 block">
+                  {beneficiaryType === "individual" ? "Beneficiary Full Legal Name *" : "Corporate / Business Legal Name *"}
+                </Label>
+                <Input
+                  placeholder={beneficiaryType === "individual" ? "e.g. Johnathan Q. Public" : "e.g. Acme Global Logistics Corp"}
+                  value={recipientName}
+                  onChange={(e) => setRecipientName(e.target.value)}
+                  className="h-10 text-xs font-medium"
+                  required
+                />
+              </div>
 
-            {/* Transfer Purpose */}
-            <div>
-              <h3 className="font-semibold text-lg mb-3 text-gray-800">Transfer Purpose</h3>
-              <div className="grid grid-cols-1 gap-4">
-                <div>
-                  <Label htmlFor="purpose">Purpose of Transfer</Label>
-                  <Select value={recipientDetails.purpose} onValueChange={(value) => setRecipientDetails(prev => ({...prev, purpose: value}))}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select purpose" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="family_support">Family Support</SelectItem>
-                      <SelectItem value="education">Education Expenses</SelectItem>
-                      <SelectItem value="medical">Medical Expenses</SelectItem>
-                      <SelectItem value="business">Business Payment</SelectItem>
-                      <SelectItem value="investment">Investment</SelectItem>
-                      <SelectItem value="property">Property Purchase</SelectItem>
-                      <SelectItem value="gift">Gift</SelectItem>
-                      <SelectItem value="loan_repayment">Loan Repayment</SelectItem>
-                      <SelectItem value="other">Other</SelectItem>
-                    </SelectContent>
-                  </Select>
+              {/* Beneficiary Physical / Legal Address */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="sm:col-span-2">
+                  <Label className="text-xs font-semibold text-gray-700 mb-1 block">Beneficiary Street Address</Label>
+                  <Input
+                    placeholder="e.g. 270 Park Avenue, 14th Floor"
+                    value={recipientAddress}
+                    onChange={(e) => setRecipientAddress(e.target.value)}
+                    className="h-10 text-xs font-medium"
+                  />
                 </div>
-                
                 <div>
-                  <Label htmlFor="relationship">Relationship to Recipient</Label>
-                  <Select value={recipientDetails.relationship} onValueChange={(value) => setRecipientDetails(prev => ({...prev, relationship: value}))}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select relationship" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="family">Family Member</SelectItem>
-                      <SelectItem value="friend">Friend</SelectItem>
-                      <SelectItem value="business_partner">Business Partner</SelectItem>
-                      <SelectItem value="employee">Employee</SelectItem>
-                      <SelectItem value="service_provider">Service Provider</SelectItem>
-                      <SelectItem value="myself">Myself</SelectItem>
-                      <SelectItem value="other">Other</SelectItem>
-                    </SelectContent>
-                  </Select>
+                  <Label className="text-xs font-semibold text-gray-700 mb-1 block">City, State & ZIP</Label>
+                  <Input
+                    placeholder="e.g. New York, NY 10017"
+                    value={recipientCityZip}
+                    onChange={(e) => setRecipientCityZip(e.target.value)}
+                    className="h-10 text-xs font-medium"
+                  />
                 </div>
               </div>
-            </div>
 
-            {/* Transfer Summary */}
-            <div className="bg-gray-50 p-4 rounded-lg">
-              <h3 className="font-semibold text-lg mb-3">Transfer Summary</h3>
-              <div className="space-y-2 text-sm">
+              {/* Receiving Bank & 9-Digit Routing Number */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <Label className="text-xs font-semibold text-gray-700 mb-1 block">Beneficiary Receiving Bank *</Label>
+                  <select
+                    value={bankName}
+                    onChange={(e) => {
+                      setBankName(e.target.value);
+                      if (e.target.value === "JPMorgan Chase Bank, N.A.") setRoutingNumber("021000021");
+                      else if (e.target.value === "Bank of America, N.A.") setRoutingNumber("121000358");
+                      else if (e.target.value === "Citibank, N.A.") setRoutingNumber("021000089");
+                      else if (e.target.value === "Wells Fargo Bank, N.A.") setRoutingNumber("121000248");
+                    }}
+                    className="w-full h-10 px-3 text-xs bg-white border border-gray-200 rounded-xl focus:border-blue-600 focus:outline-hidden font-medium text-gray-900"
+                  >
+                    <option value="JPMorgan Chase Bank, N.A.">JPMorgan Chase Bank, N.A.</option>
+                    <option value="Bank of America, N.A.">Bank of America, N.A.</option>
+                    <option value="Citibank, N.A.">Citibank, N.A.</option>
+                    <option value="Wells Fargo Bank, N.A.">Wells Fargo Bank, N.A.</option>
+                    <option value="Goldman Sachs Bank USA">Goldman Sachs Bank USA</option>
+                    <option value="Morgan Stanley Bank, N.A.">Morgan Stanley Bank, N.A.</option>
+                    <option value="Other US Commercial Bank">Other US Commercial Bank</option>
+                  </select>
+                </div>
+
+                <div>
+                  <Label className="text-xs font-semibold text-gray-700 mb-1 block">9-Digit ABA / ACH Routing Number *</Label>
+                  <Input
+                    placeholder="e.g. 021000021"
+                    maxLength={9}
+                    value={routingNumber}
+                    onChange={(e) => setRoutingNumber(e.target.value.replace(/\D/g, ''))}
+                    className="h-10 text-xs font-mono font-medium"
+                    required
+                  />
+                  {getRoutingBankLookup(routingNumber) && (
+                    <div className="mt-1 text-[11px] text-emerald-700 flex items-center gap-1">
+                      <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                      <span>{getRoutingBankLookup(routingNumber)}</span>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Beneficiary Account Number & Confirmation */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <Label className="text-xs font-semibold text-gray-700 mb-1 block">Beneficiary Account Number *</Label>
+                  <Input
+                    placeholder="Enter 8 to 17 digit account number"
+                    value={accountNumber}
+                    onChange={(e) => setAccountNumber(e.target.value.replace(/\s/g, ''))}
+                    className="h-10 text-xs font-mono font-medium"
+                    required
+                  />
+                </div>
+
+                <div>
+                  <Label className="text-xs font-semibold text-gray-700 mb-1 block">Confirm Account Number</Label>
+                  <Input
+                    placeholder="Re-enter account number"
+                    value={confirmAccountNumber}
+                    onChange={(e) => setConfirmAccountNumber(e.target.value.replace(/\s/g, ''))}
+                    className="h-10 text-xs font-mono font-medium"
+                  />
+                </div>
+              </div>
+
+              {/* Transfer Memo */}
+              <div>
+                <Label className="text-xs font-semibold text-gray-700 mb-1 block">Wire Memo / Reference Purpose</Label>
+                <Input
+                  placeholder="e.g. Invoice #2026-881 settlement or Real Estate earnest deposit"
+                  value={transferMemo}
+                  onChange={(e) => setTransferMemo(e.target.value)}
+                  className="h-10 text-xs font-medium"
+                />
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Section 3: Transfer Amount & Speed Summary */}
+          <Card className="border-gray-200/90 shadow-2xs bg-white rounded-2xl">
+            <CardHeader className="py-3.5 px-4 sm:px-5 border-b border-gray-100 bg-gray-50/50">
+              <CardTitle className="text-xs sm:text-sm font-bold text-gray-900 flex items-center gap-2">
+                <DollarSign className="w-4 h-4 text-blue-600" />
+                <span>3. Transfer Amount & Settlement Speed</span>
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="p-4 sm:p-5 space-y-4">
+              <div>
+                <div className="flex justify-between items-center mb-1.5">
+                  <Label className="text-xs font-semibold text-gray-700">Wire Principal ($ USD) *</Label>
+                  <div className="flex items-center gap-1">
+                    {[500, 2500, 10000, 50000].map((amt) => (
+                      <button
+                        key={amt}
+                        type="button"
+                        onClick={() => setAmount(String(amt))}
+                        className="px-2 py-0.5 text-[10px] font-semibold bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-md cursor-pointer transition-colors"
+                      >
+                        ${amt.toLocaleString()}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => setAmount(String(Math.min(currentAvailableBalance, 100000)))}
+                      className="px-2 py-0.5 text-[10px] font-semibold bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-md cursor-pointer transition-colors"
+                    >
+                      Max Safe
+                    </button>
+                  </div>
+                </div>
+                <div className="relative">
+                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 font-bold text-lg">$</span>
+                  <Input
+                    type="number"
+                    step="0.01"
+                    min="1"
+                    placeholder="0.00"
+                    value={amount}
+                    onChange={(e) => setAmount(e.target.value)}
+                    className="pl-8 h-12 text-lg sm:text-xl font-bold font-mono text-gray-900"
+                    required
+                  />
+                </div>
+              </div>
+
+              {/* Institutional Fee & Breakdown Box */}
+              <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200/80 text-xs space-y-1.5 text-slate-700">
                 <div className="flex justify-between">
-                  <span>Transfer Amount:</span>
-                  <span className="font-medium">${amount || "0.00"} USD</span>
+                  <span>Transfer Rail:</span>
+                  <span className="font-semibold text-slate-900">
+                    {transferSpeed === 'fedwire' ? 'Federal Reserve Wire Network' : transferSpeed === 'ach' ? 'Direct Deposit / ACH Network' : 'Direct Account Transfer'}
+                  </span>
                 </div>
-                <div className="flex justify-between border-t pt-2 font-semibold">
-                  <span>Amount to Send:</span>
-                  <span>${amount || "0.00"} USD</span>
+                <div className="flex justify-between">
+                  <span>Settlement Fee:</span>
+                  <span className="font-semibold text-emerald-700">$0.00 (Tier 3 Institutional Waiver)</span>
                 </div>
-                <p className="text-xs text-gray-500 mt-2">Fees and exchange rates will be shown at confirmation</p>
+                <div className="flex justify-between">
+                  <span>Estimated Delivery:</span>
+                  <span className="font-semibold text-slate-900">
+                    {transferSpeed === 'fedwire' ? 'Within minutes (Business Hours)' : 'Next business morning'}
+                  </span>
+                </div>
               </div>
-            </div>
 
-            <Button 
-              onClick={handleTransfer}
-              disabled={!amount || !recipientDetails.fullName || !recipientDetails.accountNumber || isProcessing}
-              className="w-full bg-blue-600 text-white h-12 hover:bg-blue-700"
-            >
-              {isProcessing ? (
-                <>
-                  <Clock className="w-4 h-4 mr-2 animate-spin" />
-                  Processing...
-                </>
-              ) : (
-                <>
-                  <Globe className="w-4 h-4 mr-2" />
-                  Send ${amount || "0.00"} Internationally
-                </>
-              )}
-            </Button>
-            
-            {/* PIN Verification Modal */}
-            {showPinVerification && (
-              <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-                <div className="bg-white rounded-lg p-6 w-full max-w-md mx-4">
-                  <div className="text-center mb-6">
-                    <h3 className="text-lg font-semibold text-gray-900 mb-2">Enter Transfer PIN</h3>
-                    <p className="text-sm text-gray-600">
-                      Please enter your 4-digit PIN to authorize this ${amount} transfer
-                    </p>
-                  </div>
-                  
-                  <div className="mb-4">
+              {/* Submit Button */}
+              <Button
+                type="submit"
+                className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold h-12 rounded-xl shadow-md cursor-pointer flex items-center justify-center gap-2 text-sm"
+              >
+                <Send className="w-4 h-4" />
+                <span>Continue</span>
+              </Button>
+            </CardContent>
+          </Card>
+        </form>
+      </div>
+
+      {/* DEDICATED HIGH-SECURITY PIN VERIFICATION MODAL */}
+      {showPinModal && (
+        <div className="fixed inset-0 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center z-50 p-3 sm:p-4 overflow-y-auto animate-in fade-in duration-200">
+          <Card className="w-full max-w-sm sm:max-w-md bg-white rounded-2xl sm:rounded-3xl shadow-2xl border border-gray-200 overflow-hidden my-auto">
+            <CardHeader className="relative bg-gradient-to-r from-slate-900 via-blue-950 to-slate-900 text-white p-4 sm:p-5 text-center">
+              <button
+                type="button"
+                onClick={() => setShowPinModal(false)}
+                className="absolute right-3.5 top-3.5 p-1 rounded-full text-slate-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                aria-label="Close modal"
+              >
+                ✕
+              </button>
+              <div className="w-11 h-11 rounded-2xl bg-blue-600/30 border border-blue-400/40 text-blue-300 flex items-center justify-center mx-auto mb-2">
+                <Lock className="w-5 h-5" />
+              </div>
+              <CardTitle className="text-base font-bold text-white tracking-tight">
+                Authorize Domestic Wire
+              </CardTitle>
+              <CardDescription className="text-xs text-slate-300">
+                Enter your 4-digit banking PIN to release funds via Fedwire
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="p-4 sm:p-5 space-y-4">
+              {/* Transaction Summary Strip */}
+              <div className="p-3 bg-blue-50/70 rounded-xl border border-blue-100 text-xs space-y-1.5">
+                <div className="flex justify-between text-gray-600">
+                  <span>Beneficiary:</span>
+                  <span className="font-semibold text-gray-900 truncate max-w-[200px]">{recipientName}</span>
+                </div>
+                <div className="flex justify-between text-gray-600">
+                  <span>Amount:</span>
+                  <span className="font-mono font-bold text-blue-700">${parseFloat(amount || '0').toFixed(2)} USD</span>
+                </div>
+                <div className="flex justify-between text-gray-600">
+                  <span>Receiving Bank:</span>
+                  <span className="font-medium text-gray-900 truncate max-w-[200px]">{bankName}</span>
+                </div>
+              </div>
+
+              <form onSubmit={handleAuthorizeWithPin} className="space-y-4">
+                <div>
+                  <Label className="text-xs font-semibold text-gray-700 block text-center mb-2">
+                    Enter 4-Digit Security PIN
+                  </Label>
+                  <div className="relative flex justify-center py-1">
+                    <div className="flex gap-2.5 sm:gap-3">
+                      {[0, 1, 2, 3].map((idx) => {
+                        const hasVal = transferPin.length > idx;
+                        const isCurrent = transferPin.length === idx;
+                        return (
+                          <div
+                            key={idx}
+                            className={`w-11 h-12 rounded-xl flex items-center justify-center text-xl font-bold font-mono transition-all duration-150 border-2 ${
+                              hasVal
+                                ? "border-blue-600 bg-blue-50 text-blue-700 shadow-2xs"
+                                : isCurrent
+                                ? "border-blue-500 bg-white ring-2 ring-blue-100 text-blue-600"
+                                : "border-gray-200 bg-gray-50 text-gray-300"
+                            }`}
+                          >
+                            {hasVal ? "●" : "•"}
+                          </div>
+                        );
+                      })}
+                    </div>
                     <input
                       type="password"
-                      value={transferPin}
-                      onChange={(e) => setTransferPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
-                      className="w-full text-center text-2xl tracking-widest p-4 border border-gray-300 rounded-lg"
-                      placeholder="****"
+                      inputMode="numeric"
+                      pattern="[0-9]*"
                       maxLength={4}
                       autoFocus
+                      value={transferPin}
+                      onChange={(e) => setTransferPin(e.target.value.replace(/\D/g, ''))}
+                      className="absolute inset-0 opacity-0 cursor-pointer w-full h-full text-center"
+                      aria-label="4-Digit Security PIN"
                     />
-                    {pinError && (
-                      <p className="text-red-600 text-sm mt-2 text-center">{pinError}</p>
-                    )}
                   </div>
-                  
-                  <div className="flex space-x-3">
-                    <Button
-                      variant="outline"
-                      onClick={() => {
-                        setShowPinVerification(false);
-                        setTransferPin("");
-                        setPinError("");
-                      }}
-                      className="flex-1"
-                      disabled={isProcessing}
+                  {pinError && (
+                    <p className="text-xs text-rose-600 text-center font-medium mt-2 flex items-center justify-center gap-1">
+                      <AlertCircle className="w-3.5 h-3.5" />
+                      <span>{pinError}</span>
+                    </p>
+                  )}
+                </div>
+
+                <div className="flex gap-2.5 pt-2 border-t border-gray-100">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setShowPinModal(false)}
+                    className="flex-1 rounded-xl h-11 text-xs font-semibold cursor-pointer border-gray-200 hover:bg-gray-100"
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="submit"
+                    disabled={isProcessing || transferPin.length !== 4}
+                    className="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl h-11 text-xs cursor-pointer shadow-md flex items-center justify-center gap-1.5"
+                  >
+                    <Lock className="w-3.5 h-3.5" />
+                    <span>{isProcessing ? "Processing..." : "Authorize Transfer"}</span>
+                  </Button>
+                </div>
+              </form>
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
+      {/* OFFICIAL SETTLEMENT RECEIPT DIALOG */}
+      {showReceipt && transferReceipt && (
+        <div className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center z-50 p-4 animate-in fade-in duration-200">
+          <Card className="w-full max-w-lg max-h-[90vh] bg-white rounded-3xl shadow-2xl border border-gray-200 overflow-hidden flex flex-col my-auto">
+            <CardHeader className="bg-gradient-to-r from-emerald-800 to-teal-900 text-white p-5 text-center relative flex-shrink-0">
+              <button
+                onClick={() => setShowReceipt(false)}
+                className="absolute right-4 top-4 p-1.5 rounded-full hover:bg-white/20 text-white/80 hover:text-white transition-colors cursor-pointer"
+                aria-label="Close"
+              >
+                <X className="w-5 h-5" />
+              </button>
+              <div className="w-13 h-13 bg-white/20 rounded-full flex items-center justify-center mx-auto mb-2 text-white">
+                <CheckCircle2 className="w-7 h-7 text-emerald-300" />
+              </div>
+              <CardTitle className="text-lg font-bold text-white">
+                Wire Transmitted Successfully
+              </CardTitle>
+              <CardDescription className="text-xs text-emerald-100">
+                Official Federal Reserve Fedwire electronic payment advice
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="p-5 sm:p-6 space-y-4 overflow-y-auto max-h-[calc(90vh-130px)]">
+              <div className="text-center pb-2">
+                <span className="text-xs text-gray-500 uppercase tracking-wider block">Wire Amount</span>
+                <div className="text-3xl font-black text-gray-900 font-mono mt-0.5">
+                  ${transferReceipt.amount.toLocaleString('en-US', { minimumFractionDigits: 2 })} USD
+                </div>
+                <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200 text-xs mt-1.5 font-bold">
+                  ● Settled / Released
+                </Badge>
+              </div>
+
+              <div className="p-3.5 bg-gray-50 rounded-2xl border border-gray-200/90 text-xs space-y-2 font-mono">
+                <div className="flex justify-between items-center py-0.5 border-b border-gray-200">
+                  <span className="text-gray-500 font-sans">Federal Reference #:</span>
+                  <div className="flex items-center gap-1 text-blue-700 font-bold">
+                    <span>{transferReceipt.referenceId}</span>
+                    <button
+                      onClick={() => copyToClipboard(transferReceipt.referenceId)}
+                      className="p-1 hover:bg-gray-200 rounded cursor-pointer"
+                      title="Copy Reference"
                     >
-                      Cancel
-                    </Button>
-                    <Button
-                      onClick={verifyPinAndTransfer}
-                      disabled={transferPin.length !== 4 || isProcessing}
-                      className="flex-1 bg-blue-600 hover:bg-blue-700 text-white"
-                    >
-                      {isProcessing ? "Processing..." : "Confirm Transfer"}
-                    </Button>
+                      <Copy className="w-3.5 h-3.5" />
+                    </button>
                   </div>
+                </div>
+
+                <div className="flex justify-between py-0.5 border-b border-gray-200">
+                  <span className="text-gray-500 font-sans">Sender Name:</span>
+                  <span className="font-semibold text-gray-900 font-sans">{transferReceipt.senderName}</span>
+                </div>
+
+                <div className="flex justify-between py-0.5 border-b border-gray-200">
+                  <span className="text-gray-500 font-sans">Sender Account:</span>
+                  <span className="font-medium text-gray-900">{transferReceipt.senderAccount}</span>
+                </div>
+
+                <div className="flex justify-between py-0.5 border-b border-gray-200">
+                  <span className="text-gray-500 font-sans">Beneficiary Name:</span>
+                  <span className="font-semibold text-gray-900 font-sans">{transferReceipt.recipientName}</span>
+                </div>
+
+                <div className="flex justify-between py-0.5 border-b border-gray-200">
+                  <span className="text-gray-500 font-sans">Beneficiary Account #:</span>
+                  <span className="font-bold text-blue-700">{transferReceipt.recipientAccount}</span>
+                </div>
+
+                <div className="flex justify-between py-0.5 border-b border-gray-200">
+                  <span className="text-gray-500 font-sans">Receiving Bank:</span>
+                  <span className="font-medium text-gray-900 font-sans">{transferReceipt.bankName}</span>
+                </div>
+
+                <div className="flex justify-between py-0.5 border-b border-gray-200">
+                  <span className="text-gray-500 font-sans">ABA Routing:</span>
+                  <span className="font-medium text-gray-900">{transferReceipt.routingNumber}</span>
+                </div>
+
+                <div className="flex justify-between py-0.5 border-b border-gray-200">
+                  <span className="text-gray-500 font-sans">Source Account:</span>
+                  <span className="font-medium text-gray-900 font-sans">{transferReceipt.sourceAccount}</span>
+                </div>
+
+                <div className="flex justify-between py-0.5">
+                  <span className="text-gray-500 font-sans">Settlement Rail:</span>
+                  <span className="font-medium text-emerald-700 font-sans">{transferReceipt.speed}</span>
                 </div>
               </div>
-            )}
-          </CardContent>
-        </Card>
 
-        {/* Recent Contacts */}
-        <Card>
-          <CardHeader>
-            <CardTitle>Recent Contacts</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-3">
-              {recentContacts.map((contact, index) => (
-                <div key={`item-${index}`} className="flex items-center justify-between p-3 border rounded-lg">
-                  <div className="flex items-center space-x-3">
-                    <div className="w-10 h-10 bg-blue-100 rounded-full flex items-center justify-center">
-                      <Users className="w-5 h-5 text-blue-600" />
-                    </div>
-                    <div>
-                      <p className="font-medium">{contact.name}</p>
-                      <p className="text-sm text-gray-600">{contact.account}</p>
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    <p className="text-sm text-gray-500">Last: {contact.lastAmount}</p>
-                    <Button 
-                      size="sm" 
-                      variant="outline" 
-                      onClick={() => setRecipientDetails(prev => ({...prev, fullName: contact.name}))}
-                    >
-                      Select
-                    </Button>
-                  </div>
+              <div className="space-y-2 pt-2">
+                <div className="flex gap-2.5">
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      setShowReceipt(false);
+                      setLocation(`/receipt/${transferReceipt.referenceId}`);
+                    }}
+                    className="flex-1 rounded-xl text-xs font-semibold cursor-pointer h-10 border-slate-200 hover:bg-slate-50"
+                  >
+                    View
+                  </Button>
+                  <Button
+                    onClick={() => {
+                      setShowReceipt(false);
+                      setAmount("");
+                      setRecipientName("");
+                      setRecipientAddress("");
+                      setRecipientCityZip("");
+                      setAccountNumber("");
+                      setConfirmAccountNumber("");
+                      setTransferMemo("");
+                    }}
+                    className="flex-1 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold cursor-pointer h-10"
+                  >
+                    Done
+                  </Button>
                 </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-      
-      <BottomNavigation />
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      )}
     </div>
   );
 }

@@ -245,23 +245,14 @@ export default function QuickActions() {
           sessionId: 'session_1'
         })
       });
-      if (!response.ok) {
-        console.error('❌ Message save failed:', response.statusText);
-      } else {
-        console.log('✅ Message saved successfully');
-      }
     } catch (error) {
-      console.error('❌ Failed to save message:', error);
     }
 
     setCurrentMessage("");
   };
 
   const handleOpenChat = () => {
-    setIsChatOpen(true);
-    setUnreadChats(0);
-    // Mark messages as read
-    setChatMessages(prev => prev.map(msg => ({ ...msg, isRead: true })));
+    setLocation('/live-chat');
   };
 
   const handleOpenNotifications = () => {
@@ -340,9 +331,9 @@ export default function QuickActions() {
               <CardTitle className="text-lg">Live Chat Support</CardTitle>
               <div className="flex items-center space-x-2">
                 {isConnected ? (
-                  <Badge className="bg-green-100 text-green-800">Online</Badge>
+                  <Badge className="bg-emerald-100 text-emerald-800">Active</Badge>
                 ) : (
-                  <Badge className="bg-red-100 text-red-800">Offline</Badge>
+                  <Badge className="bg-slate-100 text-slate-700">Connecting</Badge>
                 )}
                 <Button
                   variant="ghost"

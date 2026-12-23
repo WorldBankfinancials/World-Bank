@@ -2,15 +2,15 @@ import { storage } from './storage-factory';
 import { InsertUser } from '../shared/schema';
 
 function generateAccountNumber(): string {
-  const timestamp = Date.now().toString().slice(-6);
-  const random = crypto.getRandomValues(new Uint8Array(4))[0] // secure random * 10000).toString().padStart(4, '0');
-  return `4789-6523-${timestamp.slice(0, 4)}-${random}`;
+  // Standard 10-digit retail banking account number
+  const prefix = '48';
+  const random8 = Math.floor(10000000 + Math.random() * 90000000).toString();
+  return `${prefix}${random8}`;
 }
 
 function generateAccountId(): string {
-  const timestamp = Date.now().toString().slice(-4);
-  const random = crypto.getRandomValues(new Uint8Array(4))[0] // secure random * 10000).toString().padStart(4, '0');
-  return `WB-2024-${timestamp}${random}`;
+  // Standard clean numeric customer ID
+  return Math.floor(100000 + Math.random() * 900000).toString();
 }
 
 export async function createNewUserWithUniqueData(userData: Partial<InsertUser> = {}): Promise<any> {

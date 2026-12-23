@@ -12,10 +12,12 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import Header from "@/components/Header";
+import AdminNavHeader from "@/components/AdminNavHeader";
 import { useAuth } from "@/contexts/AuthContext";
+import { useLanguage } from '@/contexts/LanguageContext';
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
-import { Search, Edit3, UserCheck, AlertTriangle, Save, X } from "lucide-react";
+import { Search, Edit3, UserCheck, AlertTriangle, Save, X, Camera } from "lucide-react";
 import { useOnlineUsers } from "@/hooks/usePresence";
 
 
@@ -39,6 +41,8 @@ interface Customer {
   accountNumber: string;
   accountId: string;
   balance: number;
+  avatarUrl?: string | null;
+  profilePhoto?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -46,6 +50,7 @@ interface Customer {
 export default function CustomerManagement() {
   const { user } = useAuth();
   const { toast } = useToast();
+  const { t } = useLanguage();
   const queryClient = useQueryClient();
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
@@ -71,18 +76,59 @@ export default function CustomerManagement() {
     isOnline: onlineUserIds.has(customer.id)
   }));
 
-  // Update customer mutation
-  const updateCustomerMutation = useMutation({
-    mutationFn: async (data: { customerId: number; updates: Partial<Customer> }) => {
-      return apiRequest(`/api/admin/customers/${data.customerId}`, "PUT", data.updates);
+  // Upload customer profile picture mutation
+  const uploadProfilePicMutation = useMutation({
+    mutationFn: async ({ customerId, imageFile }: { customerId: number | string; imageFile: File }) => {
+      const { authenticatedFetch } = await import('@/lib/queryClient');
+      const base64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result as string);
+        reader.onerror = reject;
+        reader.readAsDataURL(imageFile);
+      });
+      const response = await authenticatedFetch(`/api/admin/customers/${customerId}/profile-picture`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ profilePhoto: base64, avatarUrl: base64 }),
+      });
+      if (!response.ok) {
+        const err = await response.json().catch(() => ({}));
+        throw new Error(err?.error || err?.message || 'Failed to upload profile picture');
+      }
+      return response.json();
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/admin/customers"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/user"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/profile"] });
+      toast({
+        title: "Photo Updated",
+        description: "Customer profile photo updated and synchronized across the platform.",
+      });
+    },
+    onError: (err: any) => {
+      toast({
+        title: "Upload Failed",
+        description: err?.message || "Failed to upload photo",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Update customer mutation
+  const updateCustomerMutation = useMutation({
+    mutationFn: async (data: { customerId: number; updates: Partial<Customer> }) => {
+      return apiRequest("PUT", `/api/admin/customers/${data.customerId}`, data.updates);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/customers"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/user"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/profile"] });
       setShowEditDialog(false);
       setEditingCustomer(null);
       toast({
         title: "Success",
-        description: "Customer information updated successfully"
+        description: "Customer information saved and synchronized successfully."
       });
     },
     onError: (error: any) => {
@@ -105,6 +151,8 @@ export default function CustomerManagement() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/admin/customers"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/user"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/profile"] });
       toast({
         title: "Success",
         description: "Customer verification status updated"
@@ -141,7 +189,7 @@ export default function CustomerManagement() {
   if (user?.role !== "admin") {
     return (
       <div className="min-h-screen bg-gray-50">
-        <Header user={user || undefined} />
+        <Header user={(user as any) || undefined} />
         <div className="container mx-auto px-4 py-8">
           <Card>
             <CardContent className="flex items-center justify-center h-32">
@@ -157,10 +205,11 @@ export default function CustomerManagement() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <Header user={user || undefined} />
+    <div className="min-h-screen bg-gray-50 pb-16">
+      <Header user={(user as any) || undefined} />
+      <AdminNavHeader current="customers" />
       
-      <div className="container mx-auto px-4 py-8">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 pb-20">
         <div className="mb-6">
           <h1 className="text-2xl font-bold text-gray-900 mb-2">Customer Management</h1>
           <p className="text-gray-600">Manage customer information and verification status</p>
@@ -199,17 +248,49 @@ export default function CustomerManagement() {
             filteredCustomers.map((customer: Customer) => (
               <Card key={customer.id}>
                 <CardContent className="p-6">
-                  <div className="flex items-center justify-between">
-                    <div className="flex-1">
-                      <div className="flex items-center gap-3 mb-2">
-                        <h3 className="text-lg font-semibold">{customer.fullName}</h3>
-                        <Badge variant={customer.isVerified ? "default" : "secondary"}>
-                          {customer.isVerified ? "Verified" : "Unverified"}
-                        </Badge>
-                        <Badge variant={customer.isOnline ? "default" : "outline"}>
-                          {customer.isOnline ? "Online" : "Offline"}
-                        </Badge>
+                  <div className="flex items-center justify-between gap-4">
+                    <div className="flex items-start gap-4 flex-1">
+                      <div className="relative group shrink-0">
+                        {customer.avatarUrl || customer.profilePhoto ? (
+                          <img
+                            src={customer.avatarUrl || customer.profilePhoto || ''}
+                            alt={customer.fullName}
+                            className="w-14 h-14 rounded-full object-cover border border-slate-200"
+                          />
+                        ) : (
+                          <div className="w-14 h-14 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center font-bold text-lg border border-blue-200">
+                            {customer.fullName?.charAt(0)?.toUpperCase() || 'C'}
+                          </div>
+                        )}
+                        <label className="absolute -bottom-1 -right-1 bg-blue-600 text-white rounded-full p-1 cursor-pointer hover:bg-blue-700 shadow transition-colors" title="Change Customer Photo">
+                          <Camera className="w-3.5 h-3.5" />
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              if (file) {
+                                uploadProfilePicMutation.mutate({
+                                  customerId: customer.id,
+                                  imageFile: file,
+                                });
+                              }
+                            }}
+                          />
+                        </label>
                       </div>
+
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-3 mb-2 flex-wrap">
+                          <h3 className="text-lg font-semibold">{customer.fullName}</h3>
+                          <Badge variant={customer.isVerified ? "default" : "secondary"}>
+                            {customer.isVerified ? "Verified" : "Unverified"}
+                          </Badge>
+                          <Badge variant={customer.isOnline ? "default" : "outline"} className={customer.isOnline ? "bg-emerald-600 text-white" : ""}>
+                            {customer.isOnline ? "Active" : "Idle"}
+                          </Badge>
+                        </div>
                       
                       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 text-sm text-gray-600">
                         <div>
@@ -237,6 +318,7 @@ export default function CustomerManagement() {
                           <strong>Joined:</strong> {new Date(customer.createdAt).toLocaleDateString()}
                         </div>
                       </div>
+                    </div>
                     </div>
                     
                     <div className="flex gap-2 ml-4">

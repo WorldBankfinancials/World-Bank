@@ -153,20 +153,9 @@ export default function PinSettings() {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <Header user={user || undefined} />
+      <Header user={(user as any) || undefined} />
       
-      <div className="container mx-auto px-4 py-8 max-w-md">
-        <div className="flex items-center mb-6">
-          <Button 
-            variant="ghost" 
-            size="sm" 
-            onClick={() => navigate('/profile-settings')}
-            className="mr-2"
-          >
-            <ArrowLeft className="w-4 h-4" />
-          </Button>
-          <h1 className="text-2xl font-bold">{t('change_transfer_pin')}</h1>
-        </div>
+      <div className="container mx-auto px-4 py-6 max-w-md">
 
         <Card>
           <CardHeader>

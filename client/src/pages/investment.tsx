@@ -71,22 +71,22 @@ export default function Investment() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-gray-50 pb-16">
       <Header />
       
-      <div className="pt-16 pb-20">
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 py-6 pb-20">
         {/* Portfolio Overview */}
-        <div className="px-4 py-6">
-          <div className="flex items-center justify-between mb-6">
+        <div className="mb-6">
+          <div className="flex items-center justify-between">
             <div>
-              <h1 className="text-2xl font-bold text-gray-900">{t('investment_portfolio') || 'Investment Portfolio'}</h1>
-              <p className="text-gray-600">{t('manage_investments') || 'Manage your investment portfolio'}</p>
+              <p className="text-gray-600 text-sm">{t('manage_investments') || 'Manage your institutional portfolio and capital allocations'}</p>
             </div>
-            <Button className="bg-blue-600 text-white">
+            <Button className="bg-blue-600 text-white cursor-pointer">
               <TrendingUp className="w-4 h-4 mr-2" />
               {t('invest_now') || 'Invest Now'}
             </Button>
           </div>
+        </div>
 
           {/* Portfolio Value */}
           <Card className="mb-6">
@@ -121,15 +121,15 @@ export default function Investment() {
                         <TrendingUp className="w-6 h-6 text-blue-600" />
                       </div>
                       <div>
-                        <h3 className="font-semibold text-gray-900">{account.account_type?.charAt(0).toUpperCase() + account.account_type?.slice(1)} Account</h3>
-                        <p className="text-sm text-gray-600">{account.account_number}</p>
+                        <h3 className="font-semibold text-gray-900">{(account.accountType || (account as any).account_type || 'Investment')?.charAt(0).toUpperCase() + (account.accountType || (account as any).account_type || 'Investment')?.slice(1)} Account</h3>
+                        <p className="text-sm text-gray-600">{account.accountNumber || (account as any).account_number || ''}</p>
                       </div>
                     </div>
                     <div className="text-right">
                       <div className="text-xl font-bold text-gray-900">${account.balance?.toLocaleString()}</div>
                       <div className="text-sm text-green-600 flex items-center">
                         <ArrowUpRight className="w-3 h-3 mr-1" />
-                        +{account.interest_rate}%
+                        Active
                       </div>
                     </div>
                   </div>
@@ -230,10 +230,7 @@ export default function Investment() {
               </div>
             </CardContent>
           </Card>
-        </div>
       </div>
-
-      <BottomNavigation />
     </div>
   );
 }

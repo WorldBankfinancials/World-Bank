@@ -1,7 +1,9 @@
 import type { User } from "@shared/schema";
 import { useState } from "react";
+import { Link } from "wouter";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
+import BottomNavigation from "@/components/BottomNavigation";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -9,9 +11,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useQuery } from "@tanstack/react-query";
 import { useLanguage } from "@/contexts/LanguageContext";
-import { Send, MessageSquare, Users, AlertCircle } from "lucide-react";
+import { Send, MessageSquare, Users, AlertCircle, Headphones, ArrowLeft } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-
+import LiveChat from "@/components/LiveChat";
 
 export default function CustomerSupport() {
   const { t } = useLanguage();
@@ -25,6 +27,7 @@ export default function CustomerSupport() {
   const [priority, setPriority] = useState('medium');
   const [description, setDescription] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isLiveChatOpen, setIsLiveChatOpen] = useState(false);
 
   const handleSubmitTicket = async () => {
     if (!subject || !category || !priority || !description) {
@@ -86,13 +89,15 @@ export default function CustomerSupport() {
   }
 
   return (
-    <div className="min-h-screen bg-wb-gray">
+    <div className="min-h-screen bg-gray-50 pb-24">
       <Header user={user} />
       
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold wb-dark">Customer Support</h1>
-          <p className="text-wb-text mt-2">Submit a support request or contact our team directly</p>
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 pt-5 pb-12 space-y-6">
+        {/* Subtitle (Page title "Support" and Back button are in the top header) */}
+        <div>
+          <p className="text-xs sm:text-sm text-gray-500">
+            Submit a support inquiry, dispute transactions, or reach the 24/7 treasury desk
+          </p>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
@@ -177,6 +182,32 @@ export default function CustomerSupport() {
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
+                <div className="p-4 bg-blue-50 border border-blue-200 rounded-lg">
+                  <div className="flex items-center justify-between mb-2">
+                    <h3 className="font-semibold text-blue-900 flex items-center gap-1.5">
+                      <Headphones className="w-4 h-4 text-blue-600" />
+                      Live Chat Support
+                    </h3>
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-emerald-100 text-emerald-800">
+                      Active Desk
+                    </span>
+                  </div>
+                  <p className="text-xs text-blue-700 mb-3">
+                    Connect instantly with a live World Bank support specialist.
+                  </p>
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <Link href="/live-chat" className="flex-1">
+                      <Button
+                        type="button"
+                        className="w-full bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold py-2 rounded-lg cursor-pointer flex items-center justify-center gap-2"
+                      >
+                        <MessageSquare className="w-4 h-4" />
+                        Start Live Chat
+                      </Button>
+                    </Link>
+                  </div>
+                </div>
+
                 <div className="p-4 bg-wb-blue-light rounded-lg">
                   <h3 className="font-semibold wb-blue mb-2">Phone Support</h3>
                   <p className="wb-dark font-semibold">1-800-WORLD-BANK</p>
@@ -214,7 +245,6 @@ export default function CustomerSupport() {
         </div>
       </div>
 
-      <Footer />
     </div>
   );
 }

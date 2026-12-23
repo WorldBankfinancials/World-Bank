@@ -53,14 +53,14 @@ export default function CreditCards() {
   ];
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-gray-50 pb-16">
       <Header />
       
-      <div className="px-4 py-6 pb-20">
-        {/* Header Section */}
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 py-6 pb-20">
+        {/* Action Bar */}
         <div className="flex items-center justify-between mb-6">
-          <h1 className="text-xl font-semibold text-gray-900">{t('my_cards')}</h1>
-          <Button size="sm" className="bg-blue-600 text-white">
+          <p className="text-sm text-gray-600">Active credit line accounts and limits</p>
+          <Button size="sm" className="bg-blue-600 text-white cursor-pointer">
             <Plus className="w-4 h-4 mr-1" />
             {t('add_card')}
           </Button>
@@ -179,8 +179,6 @@ export default function CreditCards() {
           </CardContent>
         </Card>
       </div>
-      
-      <BottomNavigation />
     </div>
   );
 }

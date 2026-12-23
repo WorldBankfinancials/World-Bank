@@ -1,7 +1,8 @@
 import type { User } from "@shared/schema";
-
+import { Link } from "wouter";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
+import BottomNavigation from "@/components/BottomNavigation";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -19,15 +20,20 @@ import {
   FileText,
   Briefcase,
   Zap,
-  CheckCircle,
+  CheckCircle2,
   Star,
   DollarSign,
-  Phone
+  Phone,
+  ArrowLeft,
+  ChevronRight
 } from "lucide-react";
-
+import { useState } from "react";
+import AccountDetailsDialog, { AccountDetail } from "@/components/AccountDetailsDialog";
 
 export default function BusinessBanking() {
   const { t } = useLanguage();
+  const [selectedAccount, setSelectedAccount] = useState<AccountDetail | null>(null);
+  const [dialogOpen, setDialogOpen] = useState(false);
   const { data: user, isLoading } = useQuery<User | any>({
     queryKey: ['/api/user'],
   });
@@ -35,7 +41,7 @@ export default function BusinessBanking() {
   if (isLoading) {
     return (
       <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="text-gray-600">{t('loading')}</div>
+        <div className="text-gray-600 text-sm font-medium">{t('loading')}</div>
       </div>
     );
   }
@@ -87,163 +93,228 @@ export default function BusinessBanking() {
     { metric: "$2.5T", label: t('assets_under_mgmt_label'), icon: TrendingUp }
   ];
 
+  const handleOpenService = (service: any, index: number) => {
+    setSelectedAccount({
+      id: `business-service-${index}`,
+      type: service.title,
+      title: service.title,
+      number: index === 0 ? '****8942' : index === 1 ? '****4920' : '****1092',
+      fullNumber: index === 0 ? '984389421104' : index === 1 ? '4532890049201145' : '984310924401',
+      routingNumber: '021000021',
+      swift: 'WBLDUS33XXX',
+      balance: index === 0 ? (Number(user?.balance) || 850000.00) : 500000.00,
+      currency: 'USD',
+      pricing: service.pricing,
+      description: service.description,
+      features: service.features,
+      icon: service.icon
+    });
+    setDialogOpen(true);
+  };
+
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-gray-50 pb-24">
       <Header user={user} />
       
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {/* Hero Section */}
-        <div className="text-center mb-12">
-          <h1 className="text-4xl font-bold text-gray-900 mb-4">{t('business_banking_title')}</h1>
-          <p className="text-xl text-gray-600 max-w-3xl mx-auto mb-6">
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 pt-5 pb-12 space-y-6">
+        {/* Subtitle & Actions (Page title "Business" and back button are in the top header) */}
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <p className="text-xs sm:text-sm text-gray-500">
             {t('comprehensive_solutions')}
           </p>
-          <div className="flex justify-center space-x-3">
-            <Button className="bg-blue-600 text-white hover:bg-blue-700">
-              <Briefcase className="w-4 h-4 mr-2" />
+
+          <div className="flex items-center gap-2 self-start sm:self-auto">
+            <Button size="sm" className="bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-xl h-9 px-3.5 shadow-2xs">
+              <Briefcase className="w-3.5 h-3.5 mr-1.5" />
               {t('get_started')}
             </Button>
-            <Button variant="outline">
-              <Users className="w-4 h-4 mr-2" />
+            <Button size="sm" variant="outline" className="text-xs font-medium rounded-xl h-9 px-3 bg-white border-gray-200 hover:bg-gray-50">
+              <Users className="w-3.5 h-3.5 mr-1.5 text-gray-500" />
               {t('contact_specialist')}
             </Button>
           </div>
         </div>
 
-        {/* Global Capabilities */}
-        <Card className="mb-12">
-          <CardHeader>
-            <CardTitle className="text-center text-2xl">{t('global_capabilities')}</CardTitle>
+        {/* Global Capabilities 4-Grid Metrics */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
+          {globalCapabilities.map((item, index) => (
+            <Card key={`item-${index}`} className="border-gray-200 shadow-2xs bg-white rounded-xl">
+              <CardContent className="p-3.5 flex items-center justify-between">
+                <div>
+                  <p className="text-[10px] sm:text-[11px] font-semibold text-gray-500 uppercase tracking-wider">{item.label}</p>
+                  <p className="text-lg sm:text-xl font-black text-gray-900 mt-0.5">{item.metric}</p>
+                </div>
+                <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center border border-blue-100 flex-shrink-0">
+                  <item.icon className="w-4 h-4" />
+                </div>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+
+        {/* Business Services Grid */}
+        <Card className="border-gray-200 shadow-2xs bg-white rounded-2xl overflow-hidden">
+          <CardHeader className="py-3.5 px-4 sm:px-5 border-b border-gray-100 bg-gray-50/50">
+            <div className="flex items-center justify-between">
+              <div>
+                <CardTitle className="text-sm sm:text-base font-bold text-gray-900">
+                  Corporate Banking Services
+                </CardTitle>
+                <p className="text-xs text-gray-500 mt-0.5">Enterprise accounts, credit facilities, and cross-border settlement</p>
+              </div>
+              <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-200 text-[11px] font-bold">
+                Commercial Tier
+              </Badge>
+            </div>
           </CardHeader>
-          <CardContent>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-6 text-center">
-              {globalCapabilities.map((item, index) => (
-                <div key={`item-${index}`} className="flex flex-col items-center">
-                  <item.icon className="w-8 h-8 text-blue-600 mb-2" />
-                  <div className="text-3xl font-bold text-gray-900">{item.metric}</div>
-                  <div className="text-gray-600">{item.label}</div>
+          <CardContent className="p-4 sm:p-5">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {businessServices.map((service, index) => (
+                <div 
+                  key={`service-${index}`} 
+                  onClick={() => handleOpenService(service, index)}
+                  className="p-4 rounded-xl border border-gray-200/90 hover:border-blue-300 hover:shadow-xs active:scale-[0.99] transition-all bg-white cursor-pointer group flex flex-col justify-between"
+                >
+                  <div>
+                    <div className="flex items-start justify-between gap-3 mb-2.5">
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-9 h-9 bg-blue-50 text-blue-600 rounded-xl flex items-center justify-center group-hover:bg-blue-600 group-hover:text-white transition-colors flex-shrink-0 shadow-2xs">
+                          <service.icon className="w-4 h-4" />
+                        </div>
+                        <div>
+                          <h3 className="font-bold text-sm text-gray-900 group-hover:text-blue-600 transition-colors">
+                            {service.title}
+                          </h3>
+                          <Badge variant="outline" className="text-[10px] py-0 px-1.5 text-gray-600 border-gray-200 mt-0.5">
+                            {service.pricing}
+                          </Badge>
+                        </div>
+                      </div>
+                      <ChevronRight className="w-4 h-4 text-gray-400 group-hover:text-blue-600 group-hover:translate-x-0.5 transition-all" />
+                    </div>
+
+                    <p className="text-xs text-gray-600 mb-3 leading-relaxed">
+                      {service.description}
+                    </p>
+
+                    <div className="space-y-1.5 mb-3">
+                      {service.features.map((feature, idx) => (
+                        <div key={idx} className="flex items-center space-x-1.5 text-xs text-gray-700">
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
+                          <span className="text-[11px] truncate">{feature}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <Button 
+                    variant="outline" 
+                    size="sm"
+                    className="w-full text-xs h-8 group-hover:bg-blue-50 group-hover:text-blue-700 group-hover:border-blue-200 transition-colors cursor-pointer"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleOpenService(service, index);
+                    }}
+                  >
+                    {t('learn_more')}
+                  </Button>
                 </div>
               ))}
             </div>
           </CardContent>
         </Card>
 
-        {/* Business Services */}
-        <div className="mb-12">
-          <h2 className="text-3xl font-bold text-gray-900 text-center mb-8">Our Business Services</h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-            {businessServices.map((service, index) => (
-              <Card key={`item-${index}`} className="hover:shadow-lg transition-shadow">
-                <CardHeader>
-                  <div className="flex items-center space-x-3 mb-4">
-                    <div className="w-12 h-12 bg-blue-100 rounded-lg flex items-center justify-center">
-                      <service.icon className="w-6 h-6 text-blue-600" />
-                    </div>
-                    <div>
-                      <CardTitle className="text-xl">{service.title}</CardTitle>
-                      <Badge variant="outline" className="mt-1">{service.pricing}</Badge>
-                    </div>
-                  </div>
-                </CardHeader>
-                <CardContent>
-                  <p className="text-gray-600 mb-4">{service.description}</p>
-                  <div className="space-y-2 mb-6">
-                    {service.features.map((feature, idx) => (
-                      <div key={idx} className="flex items-center space-x-2">
-                        <CheckCircle className="w-4 h-4 text-green-600" />
-                        <span className="text-sm text-gray-700">{feature}</span>
-                      </div>
-                    ))}
-                  </div>
-                  <Button variant="outline" className="w-full">
-                    {t('learn_more')}
-                  </Button>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        </div>
+        {/* Industry Expertise Grid */}
+        <Card className="border-gray-200 shadow-2xs bg-white rounded-2xl overflow-hidden">
+          <CardHeader className="py-3.5 px-4 sm:px-5 border-b border-gray-100 bg-gray-50/50">
+            <CardTitle className="text-sm sm:text-base font-bold text-gray-900">
+              Sector & Industry Solutions
+            </CardTitle>
+            <p className="text-xs text-gray-500 mt-0.5">Specialized treasury frameworks designed for high-growth sectors</p>
+          </CardHeader>
+          <CardContent className="p-4 sm:p-5">
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3">
+              {industryExpertise.map((industry, index) => (
+                <div 
+                  key={`industry-${index}`} 
+                  className="p-3 bg-gray-50/70 hover:bg-white rounded-xl border border-gray-200/80 hover:border-blue-300 hover:shadow-2xs transition-all text-center cursor-pointer"
+                >
+                  <div className="text-2xl mb-1">{industry.icon}</div>
+                  <div className="font-bold text-xs text-gray-900 truncate mb-0.5">{industry.name}</div>
+                  <div className="text-[10px] text-gray-500 line-clamp-2 leading-tight">{industry.description}</div>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
 
-        {/* Industry Expertise */}
-        <div className="mb-12">
-          <h2 className="text-3xl font-bold text-gray-900 text-center mb-8">Industry Expertise</h2>
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-6">
-            {industryExpertise.map((industry, index) => (
-              <Card key={`item-${index}`} className="text-center hover:shadow-md transition-shadow cursor-pointer">
-                <CardContent className="p-6">
-                  <div className="text-4xl mb-3">{industry.icon}</div>
-                  <div className="font-semibold text-gray-900 mb-2">{industry.name}</div>
-                  <div className="text-sm text-gray-600">{industry.description}</div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        </div>
-
-        {/* Digital Solutions */}
-        <Card className="mb-12 bg-gradient-to-r from-blue-600 to-blue-800 text-white">
-          <CardContent className="p-8">
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-center">
-              <div>
-                <h2 className="text-3xl font-bold mb-4">Digital Business Banking</h2>
-                <p className="text-blue-100 mb-6">
-                  Advanced digital bank with API integration, real-time reporting, and automated workflows
+        {/* Digital Solutions Institutional Banner */}
+        <Card className="border-0 shadow-lg bg-gradient-to-r from-blue-900 via-blue-800 to-indigo-950 text-white rounded-2xl overflow-hidden">
+          <CardContent className="p-5 sm:p-6">
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-5">
+              <div className="space-y-2 text-center sm:text-left">
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-blue-500/20 text-blue-200 border border-blue-400/30 text-[10px] font-bold">
+                  <Zap className="w-3 h-3 text-blue-300" />
+                  <span>Real-Time Corporate Gateway</span>
+                </div>
+                <h2 className="text-lg sm:text-xl font-bold tracking-tight">Institutional Digital Banking</h2>
+                <p className="text-xs sm:text-sm text-blue-100/80 max-w-xl leading-relaxed">
+                  Automate payroll, programmatic treasury sweeps, and real-time Fedwire/SWIFT settlement with bank-grade security.
                 </p>
-                <div className="grid grid-cols-2 gap-4 mb-6">
-                  <div className="flex items-center space-x-2">
-                    <Zap className="w-5 h-5 text-blue-200" />
-                    <span className="text-blue-100">Real-time processing</span>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <Shield className="w-5 h-5 text-blue-200" />
-                    <span className="text-blue-100">Bank-grade security</span>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <Globe className="w-5 h-5 text-blue-200" />
-                    <span className="text-blue-100">Global connectivity</span>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <Star className="w-5 h-5 text-blue-200" />
-                    <span className="text-blue-100">24/7 support</span>
-                  </div>
+                <div className="flex items-center gap-3 pt-1 justify-center sm:justify-start flex-wrap text-xs text-blue-200 font-medium">
+                  <span className="flex items-center gap-1">
+                    <Shield className="w-3.5 h-3.5 text-blue-300" /> 256-Bit TLS
+                  </span>
+                  <span>•</span>
+                  <span className="flex items-center gap-1">
+                    <Globe className="w-3.5 h-3.5 text-blue-300" /> 50+ Countries
+                  </span>
+                  <span>•</span>
+                  <span className="flex items-center gap-1">
+                    <Star className="w-3.5 h-3.5 text-blue-300" /> 99.9% Uptime
+                  </span>
                 </div>
-                <Button className="bg-white text-blue-600 hover:bg-gray-100">
-                  Try Digital Banking
-                </Button>
               </div>
-              <div className="text-center">
-                <div className="bg-white bg-opacity-10 rounded-lg p-6">
-                  <Building2 className="w-24 h-24 text-blue-200 mx-auto mb-4" />
-                  <div className="text-2xl font-bold mb-2">99.9%</div>
-                  <div className="text-blue-100">Bank Uptime</div>
-                </div>
+
+              <div className="flex flex-col items-center sm:items-end gap-2 flex-shrink-0">
+                <Button className="bg-white hover:bg-gray-100 text-blue-950 font-bold text-xs rounded-xl h-9 px-4 shadow-md cursor-pointer">
+                  Launch Enterprise Portal
+                </Button>
+                <span className="text-[11px] text-blue-200/80">API Documentation Available</span>
               </div>
             </div>
           </CardContent>
         </Card>
 
-        {/* Contact Section */}
-        <Card>
-          <CardContent className="p-8 text-center">
-            <h2 className="text-2xl font-bold text-gray-900 mb-4">Ready to Get Started?</h2>
-            <p className="text-gray-600 mb-6 max-w-2xl mx-auto">
-              Our business banking specialists are ready to help you find the right solutions for your company
-            </p>
-            <div className="flex justify-center space-x-4">
-              <Button className="bg-blue-600 text-white hover:bg-blue-700">
-                <Phone className="w-4 h-4 mr-2" />
-                Schedule Consultation
+        {/* Contact Consultation Card */}
+        <Card className="border-gray-200 shadow-2xs bg-white rounded-2xl">
+          <CardContent className="p-4 sm:p-5 text-center sm:flex sm:items-center sm:justify-between sm:text-left gap-4">
+            <div>
+              <h3 className="text-sm sm:text-base font-bold text-gray-900">Need Custom Institutional Terms?</h3>
+              <p className="text-xs text-gray-500 mt-0.5">
+                Our senior commercial banking officers are available to tailor dedicated liquidity lines and treasury services.
+              </p>
+            </div>
+            <div className="flex items-center gap-2 mt-3 sm:mt-0 justify-center flex-shrink-0">
+              <Button size="sm" className="bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-xl h-8.5 px-3.5">
+                <Phone className="w-3.5 h-3.5 mr-1.5" />
+                Schedule Call
               </Button>
-              <Button variant="outline">
-                <FileText className="w-4 h-4 mr-2" />
-                Download Brochure
+              <Button size="sm" variant="outline" className="text-xs rounded-xl h-8.5 px-3 bg-white border-gray-200">
+                <FileText className="w-3.5 h-3.5 mr-1.5 text-gray-500" />
+                Brochure
               </Button>
             </div>
           </CardContent>
         </Card>
       </div>
 
-      <Footer />
+      <AccountDetailsDialog
+        account={selectedAccount}
+        open={dialogOpen}
+        onOpenChange={setDialogOpen}
+        showBalance={true}
+      />
     </div>
   );
 }

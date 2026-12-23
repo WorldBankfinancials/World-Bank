@@ -93,11 +93,15 @@ export default function UserWelcome({ user }: UserWelcomeProps) {
           <div className="space-y-2 text-sm text-gray-700">
             <div className="flex items-center space-x-2">
               <span className="text-gray-500">{t('account_number')}:</span>
-              <span className="font-semibold text-gray-900">{freshUserData?.accountNumber || userProfile?.accountNumber || 'Loading...'}</span>
+              <span className="font-semibold text-gray-900">
+                {freshUserData?.accountNumber || userProfile?.accountNumber || '—'}
+              </span>
             </div>
             <div className="flex items-center space-x-2">
               <span className="text-gray-500">{t('account_id')}:</span>
-              <span className="font-semibold text-gray-900">{freshUserData?.accountId || userProfile?.accountId || 'Loading...'}</span>
+              <span className="font-semibold text-gray-900 font-mono">
+                {freshUserData?.accountId || userProfile?.accountId || (userProfile?.id ? `ACC-${userProfile.id}` : 'ACC-1')}
+              </span>
             </div>
             <div className="flex items-center space-x-2">
               <span className="text-blue-600 font-medium">{displayProfession}</span>
@@ -153,14 +157,14 @@ export default function UserWelcome({ user }: UserWelcomeProps) {
           )}
 
           <div className="flex items-center space-x-4">
-            {user?.isOnline && (
+            {(user as any)?.isOnline && (
               <div className="flex items-center space-x-2 px-3 py-2 rounded-full" style={{
                 background: 'linear-gradient(135deg, rgba(59, 130, 246, 0.1) 0%, rgba(37, 99, 235, 0.1) 100%)',
                 border: '1px solid rgba(59, 130, 246, 0.2)',
                 backdropFilter: 'blur(10px)'
               }}>
-                <div className="w-2 h-2 bg-blue-500 rounded-full animate-pulse"></div>
-                <span className="text-blue-700 text-sm font-medium">{t('online')}</span>
+                <div className="w-2 h-2 bg-emerald-500 rounded-full animate-pulse"></div>
+                <span className="text-emerald-700 text-sm font-medium">Active</span>
               </div>
             )}
 

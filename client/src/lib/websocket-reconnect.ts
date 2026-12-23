@@ -22,7 +22,7 @@ export class WebSocketReconnect {
   private initialDelay: number;
   private maxDelay: number;
   private retryCount: number = 0;
-  private reconnectTimeout: NodeJS.Timeout | null = null;
+  private reconnectTimeout: ReturnType<typeof setTimeout> | null = null;
   private isIntentionallyClosed: boolean = false;
   
   private onMessage?: (event: MessageEvent) => void;

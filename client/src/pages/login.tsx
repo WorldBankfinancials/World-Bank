@@ -4,7 +4,7 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { AlertCircle, Lock, Eye, EyeOff, Shield, Smartphone, CreditCard, Mail, User, Globe } from "lucide-react";
+import { AlertCircle, Lock, Eye, EyeOff, Shield, Smartphone, CreditCard, Mail, User, Globe, Landmark } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useAuth } from "@/contexts/AuthContext";
 import { useLocation } from "wouter";
@@ -15,10 +15,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useQuery } from "@tanstack/react-query";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import LiveChat from "@/components/LiveChat";
+import LanguageSelector from "@/components/LanguageSelector";
 
 export default function Login() {
   const [, setLocation] = useLocation();
-  const { signIn } = useAuth();
+  const { signIn, userProfile } = useAuth();
   const { toast } = useToast();
   const { t, language, setLanguage } = useLanguage();
   const [loading, setLoading] = useState(false);
@@ -30,6 +31,15 @@ export default function Login() {
       toast({
         title: "Registration Pending Approval",
         description: "Your registration is being reviewed by our customer support team. You'll receive an email once approved.",
+        duration: 8000,
+      });
+    }
+
+    if (urlParams.get('reason') === 'inactivity') {
+      toast({
+        title: "Session Timed Out",
+        description: "Your banking session was securely closed due to inactivity.",
+        variant: "destructive",
         duration: 8000,
       });
     }
@@ -58,25 +68,43 @@ export default function Login() {
     setLoading(true);
 
     try {
-      // For now, only support email login (mobile/ID require backend mapping)
-      if (loginType !== 'email') {
+      const identifier = (loginType === 'email' 
+        ? loginData.email 
+        : loginType === 'mobile' 
+          ? loginData.mobile 
+          : loginData.idNumber
+      ).trim();
+
+      if (!identifier) {
         toast({
-          title: t('login_failed'),
-          description: 'Only email login is currently supported',
+          title: t('login_failed') || 'Login Failed',
+          description: `Please enter your ${loginType === 'email' ? 'email address' : (loginType === 'mobile' ? 'mobile phone number' : 'account or ID number')}.`,
           variant: "destructive"
         });
         setLoading(false);
         return;
       }
 
-      const result = await signIn(loginData.email, loginData.password);
+      if (!loginData.password) {
+        toast({
+          title: t('login_failed') || 'Login Failed',
+          description: 'Please enter your password.',
+          variant: "destructive"
+        });
+        setLoading(false);
+        return;
+      }
+
+      const result = await signIn(identifier, loginData.password);
       
       if (result.error) {
         let errorMessage = result.error;
         
         // Provide specific error messages
-        if (result.error.includes('Invalid login credentials')) {
-          errorMessage = 'Invalid email or password. Please check your credentials and try again.';
+        if (result.error.toLowerCase().includes('invalid') || result.error.toLowerCase().includes('credentials')) {
+          errorMessage = 'Invalid login credentials. Please check your identifier and password.';
+        } else if (result.error.includes('pending review') || result.error.includes('pending approval')) {
+          errorMessage = 'Your account registration is currently being reviewed by compliance. You will be notified once activated.';
         } else if (result.error.includes('Email not confirmed')) {
           errorMessage = 'Please verify your email address before logging in.';
         } else if (result.error.includes('not found')) {
@@ -92,15 +120,19 @@ export default function Login() {
         return;
       }
 
-      // Show PIN verification
+      // Trigger Stage 2: Security Step-Up Challenge (2FA / PIN)
       setShowPinVerification(true);
       setLoading(false);
+      toast({
+        title: 'Security Step-Up Required',
+        description: 'Please confirm your 4-digit Account Security PIN to complete login.',
+      });
+      return;
 
     } catch (error: any) {
       const errorMsg = error?.message || 'An unexpected error occurred';
-      // Error: ❌ Login error:", errorMsg);
       toast({
-        title: t('login_failed'),
+        title: t('login_failed') || 'Login Failed',
         description: errorMsg,
         variant: "destructive"
       });
@@ -110,17 +142,23 @@ export default function Login() {
 
   const handlePinVerification = async () => {
     if (loginPin.length !== 4) {
-      setPinError('PIN must be 4 digits');
+      setPinError('PIN must be exactly 4 digits');
       return;
     }
 
     try {
-      const identifier = loginData.email;
-      const { authenticatedFetch } = await import('@/lib/queryClient');
-      const response = await authenticatedFetch('/api/verify-pin', {
+      const identifier = (loginType === 'email' 
+        ? loginData.email 
+        : loginType === 'mobile' 
+          ? loginData.mobile 
+          : loginData.idNumber
+      ).trim();
+
+      const response = await fetch('/api/verify-pin', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
+          'Authorization': `Bearer ${localStorage.getItem('token') || ''}`
         },
         body: JSON.stringify({
           email: identifier,
@@ -128,30 +166,29 @@ export default function Login() {
         }),
       });
 
-      if (!response.ok) {
-        setPinError('Invalid PIN or verification failed');
-        setLoginPin("");
-        return;
-      }
-
       const result = await response.json();
 
-      if (result.success && result.verified) {
+      if (response.ok && (result.success || result.verified)) {
         setShowPinVerification(false);
         setLoginPin("");
         setPinError("");
         toast({
-          title: 'Login Successful',
-          description: 'Welcome back to World Bank',
+          title: 'Security Step-Up Verified',
+          description: 'Two-factor authorization successful. Welcome back.',
         });
-        setLocation("/dashboard");
+        const storedUser = localStorage.getItem('user');
+        const parsed = storedUser ? JSON.parse(storedUser) : null;
+        if (parsed?.role === 'admin' || userProfile?.role === 'admin') {
+          setLocation("/admin-panel");
+        } else {
+          setLocation("/dashboard");
+        }
       } else {
-        setPinError('Invalid PIN');
+        setPinError(result.message || 'Invalid Security PIN. Please try again.');
         setLoginPin("");
       }
     } catch (error) {
-      // Error: PIN verification error:", error);
-      setPinError('Verification failed. Please try again.');
+      setPinError('Verification error. Please try again.');
       setLoginPin("");
     }
   };
@@ -162,17 +199,7 @@ export default function Login() {
         <div className="w-full max-w-md relative">
           {/* Language Selector */}
           <div className="flex justify-end mb-6">
-            <div className="w-32">
-              <Select value={language} onValueChange={(value: 'en' | 'zh') => setLanguage(value)}>
-                <SelectTrigger className="bg-white/80 backdrop-blur-sm border-white/50">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="en">English</SelectItem>
-                  <SelectItem value="zh">中文</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
+            <LanguageSelector />
           </div>
 
           {/* Professional World Bank Header */}
@@ -197,10 +224,10 @@ export default function Login() {
             <CardHeader className="space-y-3 pb-6 pt-8">
               <div className="text-center">
                 <CardTitle className="text-2xl font-semibold text-gray-900 mb-2">
-                  Sign In
+                  {t('sign_in') || 'Sign In'}
                 </CardTitle>
                 <p className="text-gray-600 text-sm">
-                  Access your account
+                  {t('access_account') || 'Access your secure account'}
                 </p>
               </div>
             </CardHeader>
@@ -211,15 +238,15 @@ export default function Login() {
                 <TabsList className="grid w-full grid-cols-3 bg-gray-100 p-1 rounded-lg">
                   <TabsTrigger value="email" className="flex items-center space-x-2 text-xs">
                     <Mail className="w-4 h-4" />
-                    <span>Email</span>
+                    <span>{t('email') || 'Email'}</span>
                   </TabsTrigger>
                   <TabsTrigger value="mobile" className="flex items-center space-x-2 text-xs">
                     <Smartphone className="w-4 h-4" />
-                    <span>Mobile</span>
+                    <span>{t('mobile') || 'Mobile'}</span>
                   </TabsTrigger>
                   <TabsTrigger value="id" className="flex items-center space-x-2 text-xs">
                     <CreditCard className="w-4 h-4" />
-                    <span>Account ID</span>
+                    <span>{t('id') || 'ID'}</span>
                   </TabsTrigger>
                 </TabsList>
 
@@ -228,17 +255,18 @@ export default function Login() {
                   <TabsContent value="email" className="space-y-4 mt-4">
                     <div className="space-y-3">
                       <Label htmlFor="email" className="text-sm font-semibold text-gray-700">
-                        User ID or Email
+                        {t('email') || 'Email or Username'}
                       </Label>
                       <div className="relative">
-                        <span className="absolute left-4 top-4 text-gray-500 font-medium text-base">@/</span>
+                        <Mail className="absolute left-4 top-4 h-5 w-5 text-gray-400" />
                         <Input
                           id="email"
-                          type="email"
+                          type="text"
                           value={loginData.email}
                           onChange={(e) => setLoginData(prev => ({ ...prev, email: e.target.value }))}
                           className="wb-input pl-12 h-14 text-base"
-                          placeholder="Enter email address"
+                          placeholder={t('enter_email') || 'Enter your email or username'}
+                          autoComplete="username"
                           required={loginType === 'email'}
                         />
                       </div>
@@ -249,7 +277,7 @@ export default function Login() {
                   <TabsContent value="mobile" className="space-y-4 mt-4">
                     <div className="space-y-3">
                       <Label htmlFor="mobile" className="text-sm font-semibold text-gray-700">
-                        Mobile Number
+                        {t('mobile_number') || 'Mobile Number'}
                       </Label>
                       <div className="relative">
                         <Smartphone className="absolute left-4 top-4 h-5 w-5 text-gray-400" />
@@ -259,7 +287,7 @@ export default function Login() {
                           value={loginData.mobile}
                           onChange={(e) => setLoginData(prev => ({ ...prev, mobile: e.target.value }))}
                           className="wb-input pl-12 h-14 text-base"
-                          placeholder="Enter mobile number"
+                          placeholder={t('enter_mobile') || 'Enter mobile number'}
                           required={loginType === 'mobile'}
                         />
                       </div>
@@ -270,7 +298,7 @@ export default function Login() {
                   <TabsContent value="id" className="space-y-4 mt-4">
                     <div className="space-y-3">
                       <Label htmlFor="idNumber" className="text-sm font-semibold text-gray-700">
-                        Account ID
+                        {t('login_with_id') || 'Login with ID'}
                       </Label>
                       <div className="relative">
                         <CreditCard className="absolute left-4 top-4 h-5 w-5 text-gray-400" />
@@ -280,7 +308,7 @@ export default function Login() {
                           value={loginData.idNumber}
                           onChange={(e) => setLoginData(prev => ({ ...prev, idNumber: e.target.value }))}
                           className="wb-input pl-12 h-14 text-base"
-                          placeholder="Enter account ID (e.g. WB-2025-8912)"
+                          placeholder={t('enter_id') || 'Enter ID (e.g. 10082934)'}
                           required={loginType === 'id'}
                         />
                       </div>
@@ -290,7 +318,7 @@ export default function Login() {
                   {/* Password Field (Common for all login types) */}
                   <div className="space-y-3">
                     <Label htmlFor="password" className="text-sm font-semibold text-gray-700">
-                      Password
+                      {t('password') || 'Password'}
                     </Label>
                     <div className="relative">
                       <Lock className="absolute left-4 top-4 h-5 w-5 text-gray-400" />
@@ -300,13 +328,14 @@ export default function Login() {
                         value={loginData.password}
                         onChange={(e) => setLoginData(prev => ({ ...prev, password: e.target.value }))}
                         className="wb-input pl-12 pr-12 h-14 text-base"
-                        placeholder="Enter your password"
+                        placeholder={t('enter_password') || 'Enter your password'}
+                        autoComplete="current-password"
                         required
                       />
                       <button
                         type="button"
                         onClick={() => setShowPassword(!showPassword)}
-                        className="absolute right-4 top-4 text-gray-400 hover:text-gray-600 transition-colors"
+                        className="absolute right-4 top-4 text-gray-400 hover:text-gray-600 transition-colors cursor-pointer"
                       >
                         {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
                       </button>
@@ -317,18 +346,18 @@ export default function Login() {
                   <div className="pt-2">
                     <Button
                       type="submit"
-                      className="wb-button-primary w-full h-14 text-base font-semibold"
+                      className="wb-button-primary w-full h-14 text-base font-semibold cursor-pointer"
                       disabled={loading}
                     >
                       {loading ? (
                         <div className="flex items-center space-x-2">
                           <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-                          <span>Signing In...</span>
+                          <span>{t('signing_in') || 'Signing In...'}</span>
                         </div>
                       ) : (
                         <div className="flex items-center space-x-2">
                           <Shield className="w-5 h-5" />
-                          <span>Sign In</span>
+                          <span>{t('sign_in') || 'Sign In'}</span>
                         </div>
                       )}
                     </Button>
@@ -339,23 +368,24 @@ export default function Login() {
               {/* Create Account Section */}
               <div className="text-center pt-4 border-t border-gray-100">
                 <p className="text-sm text-gray-600">
-                  New customer?{" "}
+                  {t('new_customer') || 'New customer?'}{" "}
                   <button
                     onClick={() => setLocation("/register-multi")}
-                    className="text-blue-600 hover:text-blue-700 font-semibold hover:underline transition-all"
+                    className="text-blue-600 hover:text-blue-700 font-semibold hover:underline transition-all cursor-pointer"
                   >
-                    Create Account
+                    {t('create_account') || 'Create Account'}
                   </button>
                 </p>
               </div>
-              
+
               {/* About World Bank Link */}
-              <div className="text-center pt-2">
+              <div className="text-center pt-2 flex items-center justify-center">
                 <button
+                  type="button"
                   onClick={() => setLocation("/about")}
-                  className="text-gray-500 hover:text-gray-700 text-sm underline transition-colors"
+                  className="text-gray-500 hover:text-gray-700 text-sm underline transition-colors cursor-pointer"
                 >
-                  About World Bank
+                  {t('about_bank') || 'About World Bank'}
                 </button>
               </div>
             </CardContent>
@@ -365,22 +395,30 @@ export default function Login() {
           <div className="text-center mt-8 space-y-4">
             <div className="flex justify-center space-x-6 text-gray-500 text-sm">
               <button 
-                onClick={() => setShowLiveChat(true)}
-                className="hover:text-blue-600 transition-colors"
+                onClick={() => setLocation('/live-chat')}
+                className="hover:text-blue-600 transition-colors cursor-pointer"
               >
                 Support
               </button>
               <span className="text-gray-300">|</span>
               <button 
-                onClick={() => window.open('https://worldbank.org/security', '_blank')}
-                className="hover:text-blue-600 transition-colors"
+                onClick={() => setLocation('/admin-login')}
+                className="hover:text-slate-800 text-slate-600 font-medium transition-colors flex items-center gap-1 cursor-pointer"
               >
-                Security
+                <Shield className="w-3.5 h-3.5 text-slate-700" />
+                Staff Portal
+              </button>
+              <span className="text-gray-300">|</span>
+              <button 
+                onClick={() => setLocation('/about')}
+                className="hover:text-blue-600 transition-colors cursor-pointer"
+              >
+                About
               </button>
             </div>
 
             <div className="text-gray-500 text-xs">
-              <p>© 2025 World Bank Group. All rights reserved.</p>
+              <p>© 2026 World Bank Group. All rights reserved.</p>
             </div>
           </div>
         </div>
@@ -390,29 +428,38 @@ export default function Login() {
       <Dialog open={showPinVerification} onOpenChange={setShowPinVerification}>
         <DialogContent className="wb-modal sm:max-w-md">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <Shield className="w-5 h-5 text-blue-600" />
-              {t('pin_verification_required')}
-            </DialogTitle>
-            <DialogDescription>Enter your 4-digit security PIN to complete login verification</DialogDescription>
+            <div className="flex items-center justify-between pb-1">
+              <div className="flex items-center gap-2">
+                <Shield className="w-5 h-5 text-blue-600" />
+                <DialogTitle className="text-lg font-bold text-slate-900">
+                  Two-Factor Security Step-Up
+                </DialogTitle>
+              </div>
+              <span className="text-[10px] uppercase font-semibold tracking-wider px-2 py-0.5 rounded bg-blue-100 text-blue-800">
+                SCA Step-Up
+              </span>
+            </div>
+            <DialogDescription className="text-xs text-slate-500">
+              In accordance with banking security protocols, enter your 4-digit Account Security PIN to authorize this device.
+            </DialogDescription>
           </DialogHeader>
-          <div className="space-y-4">
-            <p className="text-sm text-gray-600">
-              {t('enter_pin_complete_login')}
-            </p>
-            
+          <div className="space-y-4 pt-1">
             <div className="space-y-2">
-              <Label htmlFor="pin">{t('security_pin')}</Label>
+              <Label htmlFor="pin" className="text-xs font-semibold text-slate-700">
+                {t('security_pin') || '4-Digit Account Security PIN'}
+              </Label>
               <Input
                 id="pin"
                 type="password"
                 value={loginPin}
                 onChange={(e) => {
                   setPinError("");
-                  setLoginPin(e.target.value);
+                  setLoginPin(e.target.value.replace(/\D/g, ''));
                 }}
                 maxLength={4}
-                className="wb-input text-center text-lg tracking-widest"
+                autoFocus
+                autoComplete="one-time-code"
+                className="wb-input text-center text-2xl tracking-[0.5em] font-mono h-12"
                 placeholder="••••"
                 onKeyPress={(e) => {
                   if (e.key === 'Enter' && loginPin.length === 4) {
@@ -421,14 +468,19 @@ export default function Login() {
                 }}
               />
               {pinError && (
-                <Alert variant="destructive">
+                <Alert variant="destructive" className="py-2">
                   <AlertCircle className="h-4 w-4" />
-                  <AlertDescription>{pinError}</AlertDescription>
+                  <AlertDescription className="text-xs">{pinError}</AlertDescription>
                 </Alert>
               )}
             </div>
             
-            <div className="flex space-x-3">
+            <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-md text-[11px] text-slate-600 space-y-1">
+              <p className="font-semibold text-slate-700">Bank Security Notice</p>
+              <p>Your 4-digit security PIN verifies device authorization and prevents unauthorized account access. If you need assistance, please contact your account officer or support desk.</p>
+            </div>
+
+            <div className="flex space-x-3 pt-1">
               <Button
                 variant="outline"
                 className="flex-1 wb-btn-outline"
@@ -441,22 +493,16 @@ export default function Login() {
                 {t('cancel')}
               </Button>
               <Button
-                className="flex-1 wb-btn-primary"
+                className="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-semibold"
                 onClick={handlePinVerification}
                 disabled={loginPin.length !== 4}
               >
-                {t('verify_pin')}
+                {t('verify_pin') || 'Confirm & Authorize'}
               </Button>
             </div>
           </div>
         </DialogContent>
       </Dialog>
-
-      {/* Live Chat Component */}
-      <LiveChat 
-        isOpen={showLiveChat} 
-        onClose={() => setShowLiveChat(false)} 
-      />
     </div>
   );
 }

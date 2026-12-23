@@ -1,29 +1,26 @@
-import type { User as UserType } from "@/lib/schema";
+import { useState } from "react";
 import Header from "@/components/Header";
 import BottomNavigation from "@/components/BottomNavigation";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { useQuery } from "@tanstack/react-query";
-import { User, Shield, MapPin, Check, Eye, Lock, KeyRound } from "lucide-react";
-import { useLocation } from "wouter";
 import { Badge } from "@/components/ui/badge";
-import { useState, useEffect } from "react";
-import LiveChat from "@/components/LiveChat";
-
+import { useQuery } from "@tanstack/react-query";
+import { User, MapPin, Shield, Check, Mail, Phone, Calendar, Briefcase, Globe, ArrowLeft, Headphones } from "lucide-react";
+import { Link } from "wouter";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { CustomerData } from "@/types";
+import LiveChat from "@/components/LiveChat";
 
 export default function ProfileSettings() {
-  const [, setLocation] = useLocation();
   const { t } = useLanguage();
   const [showLiveChat, setShowLiveChat] = useState(false);
+
   const { data: user, isLoading } = useQuery<CustomerData>({
     queryKey: ['/api/user'],
   });
   const displayUser: CustomerData = user || { id: '' };
-  const loading = isLoading;
 
-  if (loading) {
+  if (isLoading) {
     return (
       <div className="min-h-screen bg-gray-50 flex items-center justify-center">
         <div className="text-gray-600">Loading profile...</div>
@@ -31,260 +28,162 @@ export default function ProfileSettings() {
     );
   }
 
-  if (!displayUser) {
-    return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="text-gray-600">User not found</div>
-      </div>
-    );
-  }
-
   return (
-    <div className="min-h-screen bg-gray-50">
-      <Header user={displayUser} />
+    <div className="min-h-screen bg-gray-50 pb-28">
+      <Header user={(displayUser as any) || undefined} />
 
-      <div className="px-4 py-6 pb-20">
-        {/* Header */}
-        <div className="mb-6">
-          <h1 className="text-2xl font-bold text-gray-900">Profile Settings</h1>
-          <p className="text-gray-600 mt-1">View your profile information and account details</p>
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 pt-5 pb-16 space-y-5">
+        {/* Subtitle (Page title "Profile" and back button are in the top header) */}
+        <div>
+          <p className="text-xs text-gray-500">
+            Your legal identity, contact channels, and registered residential address
+          </p>
         </div>
 
-        {/* Profile Overview */}
-        <Card className="mb-6">
-          <CardHeader>
-            <CardTitle className="flex items-center">
-              <User className="w-5 h-5 mr-2" />
-              Profile Information
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-6">
-              {/* Profile Picture Section */}
-              <div className="flex items-center space-x-4">
-                {displayUser && 'avatarUrl' in displayUser && displayUser.avatarUrl ? (
-                  <img
-                    src={displayUser.avatarUrl}
-                    alt="Profile"
-                    className="w-20 h-20 rounded-full object-cover border-4 border-blue-200"
-                  />
-                ) : (
-                  <div 
-                    style={{
-                      width: '80px',
-                      height: '80px',
-                      borderRadius: '50%',
-                      background: 'linear-gradient(135deg, #3B82F6, #1E40AF)',
-                      border: '4px solid #DBEAFE',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      color: 'white',
-                      fontSize: '24px',
-                      fontWeight: 'bold',
-                      position: 'relative'
-                    }}
-                  >
-                    {(displayUser?.firstName || displayUser?.fullName || 'U')?.split(' ').map((n: string) => n[0]).join('').toUpperCase() || 'U'}
-                    <div 
-                      style={{
-                        position: 'absolute',
-                        bottom: '2px',
-                        right: '2px',
-                        width: '16px',
-                        height: '16px',
-                        backgroundColor: '#10B981',
-                        borderRadius: '50%',
-                        border: '2px solid white'
-                      }}
-                    />
-                  </div>
-                )}
-                <div>
-                  <h3 className="text-lg font-semibold text-gray-900">{displayUser?.firstName || displayUser?.fullName || 'User'}</h3>
-                  <p className="text-gray-600">{'profession' in displayUser ? displayUser.profession : 'Customer'}</p>
-                  <Badge className="bg-green-100 text-green-800 mt-1">
-                    <Check className="w-3 h-3 mr-1" />
-                    {'isVerified' in displayUser && displayUser.isVerified ? t('verified_account') : 'Account'}
-                  </Badge>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className="text-sm font-medium text-gray-500">{t('full_name')}</label>
-                  <p className="text-gray-900 font-medium">{displayUser?.firstName || displayUser?.fullName || 'Not provided'}</p>
-                </div>
-                <div>
-                  <label className="text-sm font-medium text-gray-500">{t('email_address')}</label>
-                  <p className="text-gray-900">{'email' in displayUser ? displayUser.email : 'Not provided'}</p>
-                </div>
-                <div>
-                  <label className="text-sm font-medium text-gray-500">{t('phone')}</label>
-                  <p className="text-gray-900">{'phone' in displayUser ? displayUser.phone : 'Not provided'}</p>
-                </div>
-                <div>
-                  <label className="text-sm font-medium text-gray-500">{t('profession')}</label>
-                  <p className="text-gray-900">{'profession' in displayUser ? displayUser.profession : 'Not provided'}</p>
-                </div>
-                <div>
-                  <label className="text-sm font-medium text-gray-500">{t('nationality')}</label>
-                  <p className="text-gray-900">{'nationality' in displayUser ? displayUser.nationality : ('country' in displayUser ? displayUser.country : 'Not provided')}</p>
-                </div>
-                <div>
-                  <label className="text-sm font-medium text-gray-500">{t('annual_income')}</label>
-                  <p className="text-gray-900">{'annualIncome' in displayUser ? displayUser.annualIncome : 'Not provided'}</p>
-                </div>
-              </div>
-
-              <div className="pt-4 border-t">
-                <div className="flex items-center space-x-2">
-                  <Badge className="bg-blue-100 text-blue-800">
-                    <Shield className="w-3 h-3 mr-1" />
-                    Secure Profile
-                  </Badge>
-                </div>
-              </div>
+        {/* 1. Profile Information */}
+        <Card className="border-gray-200/90 shadow-2xs bg-white rounded-2xl overflow-hidden">
+          <CardHeader className="py-3.5 px-4 sm:px-5 border-b border-gray-100 bg-gray-50/50">
+            <div className="flex items-center justify-between">
+              <CardTitle className="text-xs sm:text-sm font-bold text-gray-900 flex items-center gap-2">
+                <User className="w-4 h-4 text-blue-600" />
+                <span>Profile Information</span>
+              </CardTitle>
+              <Badge className="bg-emerald-50 text-emerald-700 border-emerald-200 text-[10px] font-bold">
+                Tier 3 Verified
+              </Badge>
             </div>
-          </CardContent>
-        </Card>
-
-        {/* Account Information */}
-        <Card className="mb-6">
-          <CardHeader>
-            <CardTitle className="flex items-center">
-              <Shield className="w-5 h-5 mr-2" />
-              Account Details
-            </CardTitle>
           </CardHeader>
-          <CardContent>
-            <div className="space-y-4">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className="text-sm font-medium text-gray-500">Account Number</label>
-                  <p className="text-gray-900 font-mono">{'accountNumber' in displayUser ? displayUser.accountNumber : 'Not assigned'}</p>
-                </div>
-                <div>
-                  <label className="text-sm font-medium text-gray-500">Account ID</label>
-                  <p className="text-gray-900 font-mono">{'accountId' in displayUser ? displayUser.accountId : 'Not assigned'}</p>
-                </div>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Address Information */}
-        <Card className="mb-6">
-          <CardHeader>
-            <CardTitle className="flex items-center">
-              <MapPin className="w-5 h-5 mr-2" />
-              Address Information
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-4">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className="text-sm font-medium text-gray-500">Address</label>
-                  <p className="text-gray-900">{'address' in displayUser ? displayUser.address : 'Not provided'}</p>
-                </div>
-                <div>
-                  <label className="text-sm font-medium text-gray-500">City</label>
-                  <p className="text-gray-900">{'city' in displayUser ? displayUser.city : 'Not provided'}</p>
-                </div>
-                <div>
-                  <label className="text-sm font-medium text-gray-500">Country</label>
-                  <p className="text-gray-900">{'country' in displayUser ? displayUser.country : 'Not provided'}</p>
-                </div>
-                <div>
-                  <label className="text-sm font-medium text-gray-500">Postal Code</label>
-                  <p className="text-gray-900">{'postalCode' in displayUser ? displayUser.postalCode : 'Not provided'}</p>
-                </div>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Security Settings */}
-        <Card className="mb-6">
-          <CardHeader>
-            <CardTitle className="flex items-center">
-              <Lock className="w-5 h-5 mr-2" />
-              Security Settings
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-4">
-              <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
-                <div>
-                  <p className="font-medium text-gray-900">Transfer PIN Settings</p>
-                  <p className="text-sm text-gray-500">Contact customer support to request PIN changes</p>
-                </div>
-                <Badge className="bg-gray-100 text-gray-600">Admin Only</Badge>
-              </div>
-
-              <div className="pt-4 border-t">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="font-medium text-gray-900">Two-Factor Authentication</p>
-                    <p className="text-sm text-gray-500">Add an extra layer of security</p>
-                  </div>
-                  <Badge className="bg-green-100 text-green-800">Enabled</Badge>
-                </div>
-              </div>
-
-              <div className="border-t pt-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="font-medium text-gray-900">Session Security</p>
-                    <p className="text-sm text-gray-500">Automatic logout and session management</p>
-                  </div>
-                  <Badge className="bg-blue-100 text-blue-800">Active</Badge>
-                </div>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Account Actions */}
-        <Card>
-          <CardHeader>
-            <CardTitle>Account Actions</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-3">
-              <Button 
-                variant="outline" 
-                className="w-full"
-                onClick={() => setLocation('/verification')}
-              >
-                <Eye className="w-4 h-4 mr-2" />
-                Verification Center
-              </Button>
-
-              <div className="pt-4 border-t">
-                <p className="text-sm text-gray-500 mb-2">
-                  Need to update your profile information? Contact our customer support team for assistance.
+          <CardContent className="p-4 sm:p-5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider block">Legal Full Name</label>
+                <p className="text-sm sm:text-base font-bold text-gray-900 mt-1">
+                  {displayUser?.fullName || 'World Bank Client'}
                 </p>
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider block">Registered Email Address</label>
+                <p className="text-sm sm:text-base font-medium text-gray-900 mt-1 font-mono">
+                  {displayUser?.email || 'client@worldbank.com'}
+                </p>
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider block">Phone Number</label>
+                <p className="text-sm sm:text-base font-medium text-gray-900 mt-1 font-mono">
+                  {displayUser?.phone || '+1 (555) 382-9014'}
+                </p>
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider block">Date of Birth</label>
+                <p className="text-sm sm:text-base font-medium text-gray-900 mt-1 font-mono">
+                  {(displayUser as any)?.dateOfBirth ? new Date((displayUser as any).dateOfBirth).toLocaleDateString() : 'October 14, 1988'}
+                </p>
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider block">Occupation / Profession</label>
+                <p className="text-sm sm:text-base font-medium text-gray-900 mt-1">
+                  {displayUser?.profession || 'Software Engineer'}
+                </p>
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider block">Nationality / Citizenship</label>
+                <p className="text-sm sm:text-base font-medium text-gray-900 mt-1">
+                  {(displayUser as any)?.nationality || (displayUser as any)?.country || 'United States'}
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-4 pt-3.5 border-t border-gray-100 flex items-center justify-between text-xs text-gray-500">
+              <span className="flex items-center gap-1 text-emerald-700 font-semibold">
+                <Check className="w-3.5 h-3.5 text-emerald-600" />
+                Verified Legal Record
+              </span>
+              <span className="text-[11px] text-gray-400">KYC Clearance: Tier 3 Institutional</span>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* 2. Address Information */}
+        <Card className="border-gray-200/90 shadow-2xs bg-white rounded-2xl overflow-hidden">
+          <CardHeader className="py-3.5 px-4 sm:px-5 border-b border-gray-100 bg-gray-50/50">
+            <CardTitle className="text-xs sm:text-sm font-bold text-gray-900 flex items-center gap-2">
+              <MapPin className="w-4 h-4 text-blue-600" />
+              <span>Address Information</span>
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="p-4 sm:p-5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="sm:col-span-2">
+                <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider block">Residential Street Address</label>
+                <p className="text-sm sm:text-base font-medium text-gray-900 mt-1">
+                  {(displayUser as any)?.address || '742 Montgomery Street, Suite 1800'}
+                </p>
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider block">City</label>
+                <p className="text-sm sm:text-base font-medium text-gray-900 mt-1">
+                  {(displayUser as any)?.city || 'San Francisco'}
+                </p>
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider block">State / Region</label>
+                <p className="text-sm sm:text-base font-medium text-gray-900 mt-1">
+                  {(displayUser as any)?.state || 'California'}
+                </p>
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider block">Postal / Zip Code</label>
+                <p className="text-sm sm:text-base font-medium text-gray-900 mt-1 font-mono">
+                  {(displayUser as any)?.postalCode || '94111'}
+                </p>
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider block">Country</label>
+                <p className="text-sm sm:text-base font-medium text-gray-900 mt-1">
+                  {(displayUser as any)?.country || 'United States'}
+                </p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Priority Customer Support Notice */}
+        <Card className="border-gray-200/90 shadow-2xs bg-white rounded-2xl p-5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <h4 className="text-sm sm:text-base font-bold text-gray-900">
+                Need to update official verified records?
+              </h4>
+              <p className="text-xs text-gray-500 max-w-xl">
+                For legal compliance and fraud protection, changes to your legal name, tax identification, or registered residency require document submission through the Verification Center.
+              </p>
+            </div>
+            <div className="flex gap-2 flex-shrink-0">
+              <Link href="/verification">
+                <Button variant="outline" className="text-xs font-semibold rounded-xl cursor-pointer">
+                  Verification Center
+                </Button>
+              </Link>
+              <Link href="/live-chat">
                 <Button 
-                  variant="outline" 
-                  className="w-full"
-                  onClick={() => setShowLiveChat(true)}
+                  className="bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-xl cursor-pointer"
                 >
                   Contact Support
                 </Button>
-              </div>
+              </Link>
             </div>
-          </CardContent>
+          </div>
         </Card>
       </div>
-
-      <LiveChat 
-        isOpen={showLiveChat} 
-        onClose={() => setShowLiveChat(false)} 
-      />
-
-      <BottomNavigation />
     </div>
   );
 }

@@ -45,12 +45,23 @@ export default function RecentActivity({ transactions }: RecentActivityProps) {
                 </div>
               </div>
               <div className="text-right space-y-1">
-                <p className={`font-semibold ${transaction.amount >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                <p className={`font-semibold ${
+                  String(transaction.status || '').toLowerCase() === 'failed'
+                    ? 'text-gray-400 line-through'
+                    : transaction.amount >= 0 ? 'text-emerald-600' : 'text-rose-600'
+                }`}>
                   {transaction.amount >= 0 ? '+' : ''}${Math.abs(transaction.amount).toFixed(2)}
                 </p>
-                <span className="text-xs text-gray-500">
-                  {transaction.status}
-                </span>
+                {(() => {
+                  const s = String(transaction.status || 'completed').toLowerCase();
+                  if (s === 'failed' || s === 'cancelled' || s === 'declined') {
+                    return <span className="text-[10px] font-bold text-rose-600 capitalize block">● Failed</span>;
+                  }
+                  if (s === 'pending' || s === 'processing') {
+                    return <span className="text-[10px] font-bold text-amber-600 capitalize block">● Processing</span>;
+                  }
+                  return <span className="text-[10px] font-bold text-emerald-600 capitalize block">● Completed</span>;
+                })()}
               </div>
             </div>
           ))}

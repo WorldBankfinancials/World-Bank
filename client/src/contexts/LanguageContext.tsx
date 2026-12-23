@@ -1,11 +1,16 @@
-import { useState, createContext, ReactNode, useContext } from "react";
+import { useState, useEffect, createContext, ReactNode, useContext } from "react";
+import { Language, supportedLanguages, commonTranslations } from "./translations";
+import { comprehensiveTranslations } from "./universal-translations";
+import { startUniversalDomTranslator, translateString } from "./universal-dom-translator";
 
-type Language = 'en' | 'zh';
+export type { Language };
+export { supportedLanguages };
 
 interface LanguageContextType {
   language: Language;
   setLanguage: (lang: Language) => void;
   t: (key: string) => string;
+  supportedLanguages: typeof supportedLanguages;
 }
 
 const translations = {
@@ -38,7 +43,7 @@ const translations = {
     'dashboard.balance': 'Total Balance',
     'dashboard.available': 'Available Balance',
     'dashboard.pending': 'Pending Transactions',
-    'dashboard.accounts': 'My Accounts',
+    'dashboard.accounts': 'Accounts',
     'dashboard.recent': 'Recent Transactions',
     'dashboard.transfer': 'Transfer',
     'dashboard.deposit': 'Deposit',
@@ -75,11 +80,11 @@ const translations = {
     'same_day': 'Same day',
     'minutes_to_hours': 'Minutes to hours',
     'account_number': 'Account Number',
-    'account_id': 'Account ID',
-    'my_accounts': 'My Accounts',
+    'account_id': 'ID',
+    'my_accounts': 'Accounts',
     'amount': 'Amount',
     'recipient': 'Recipient',
-    'welcome': 'Welcome to World Bank Digital Services',
+    'welcome': 'Welcome Mr. 👋',
     'available': 'Available Balance',
     'checking_account': 'Primary Checking Account',
     'savings_account': 'High-Yield Savings Account',
@@ -213,12 +218,31 @@ const translations = {
     'save_preferences': 'Save Preferences',
     'phone': 'Phone Number',
     'profession': 'Profession',
-    'online': 'Online',
+    'online': 'Active',
     'authenticated': 'Authenticated',
     'no_credit_cards': 'No Credit Cards',
     'you_dont_have_any_credit_cards_yet': "You don't have any credit cards yet.",
     'apply_for_card': 'Apply for Card',
     'mobile_pay': 'Mobile Pay',
+    'cards_and_wallets': 'Cards & Digital Wallets',
+    'card_details': 'Card Details',
+    'show_card_number': 'Show Number',
+    'hide_card_number': 'Hide Number',
+    'show_cvv': 'Show CVV',
+    'hide_cvv': 'Hide CVV',
+    'freeze_card': 'Freeze Card',
+    'unfreeze_card': 'Unfreeze Card',
+    'card_frozen': 'Card Frozen',
+    'card_active': 'Active',
+    'view_pin': 'View PIN',
+    'card_limits': 'Card Limits',
+    'daily_spending_limit': 'Daily Spending Limit',
+    'atm_withdrawal_limit': 'ATM Withdrawal Limit',
+    'online_payments': 'Online Transactions',
+    'contactless_payments': 'Contactless Payments',
+    'international_usage': 'International Usage',
+    'recent_card_transactions': 'Recent Card Activity',
+    'card_controls': 'Card Security & Controls',
     'no_recent_transactions_available': 'No recent transactions available',
     'prof': 'Profile',
     'receive': 'Receive',
@@ -624,11 +648,11 @@ const translations = {
     'same_day': '当日',
     'minutes_to_hours': '分钟至小时',
     'account_number': '账户号码',
-    'account_id': '账户ID',
+    'account_id': 'ID',
     'my_accounts': '我的账户',
     'amount': '金额',
     'recipient': '收款人',
-    'welcome': '欢迎来到世界银行数字服务',
+    'welcome': 'Welcome Mr. 👋',
     'available': '可用余额',
     'checking_account': '主支票账户',
     'savings_account': '高收益储蓄账户',
@@ -1085,50 +1109,165 @@ const translations = {
 
 const LanguageContext = createContext<LanguageContextType | null>(null);
 
+const validLanguages: Language[] = ['en', 'es', 'fr', 'de', 'zh', 'ar', 'pt', 'ru', 'ja', 'hi'];
+
 // Auto-detect user's region and language
 function detectUserLanguage(): Language {
   const urlParams = new URLSearchParams(window.location.search);
-  const urlLang = urlParams.get('lang');
-  if (urlLang === 'zh' || urlLang === 'en') {
-    return urlLang as Language;
+  const urlLang = urlParams.get('lang') as Language;
+  if (urlLang && validLanguages.includes(urlLang)) {
+    return urlLang;
   }
 
-  const savedLang = localStorage.getItem('worldbank_language');
-  if (savedLang === 'zh' || savedLang === 'en') {
-    return savedLang as Language;
+  const savedLang = localStorage.getItem('worldbank_language') as Language;
+  if (savedLang && validLanguages.includes(savedLang)) {
+    return savedLang;
   }
 
   const browserLang = navigator.language.toLowerCase();
-  const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  if (browserLang.startsWith('es')) return 'es';
+  if (browserLang.startsWith('fr')) return 'fr';
+  if (browserLang.startsWith('de')) return 'de';
+  if (browserLang.startsWith('ar')) return 'ar';
+  if (browserLang.startsWith('pt')) return 'pt';
+  if (browserLang.startsWith('ru')) return 'ru';
+  if (browserLang.startsWith('ja')) return 'ja';
+  if (browserLang.startsWith('hi')) return 'hi';
+  if (browserLang.startsWith('zh')) return 'zh';
 
-  if (browserLang.includes('zh') || 
-      timezone.includes('Shanghai') || 
-      timezone.includes('Beijing') || 
-      timezone.includes('Chongqing') ||
-      timezone.includes('Hong_Kong') ||
-      timezone.includes('Macau') ||
-      timezone.includes('Asia/Shanghai') ||
-      timezone.includes('Asia/Hong_Kong')) {
+  const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  if (timezone.includes('Shanghai') || timezone.includes('Beijing') || timezone.includes('Hong_Kong')) {
     return 'zh';
   }
+  if (timezone.includes('Madrid') || timezone.includes('Buenos_Aires') || timezone.includes('Mexico')) {
+    return 'es';
+  }
+  if (timezone.includes('Paris')) return 'fr';
+  if (timezone.includes('Berlin')) return 'de';
+  if (timezone.includes('Tokyo')) return 'ja';
+  if (timezone.includes('Kolkata')) return 'hi';
+  if (timezone.includes('Dubai') || timezone.includes('Riyadh') || timezone.includes('Cairo')) return 'ar';
+  if (timezone.includes('Sao_Paulo')) return 'pt';
+  if (timezone.includes('Moscow')) return 'ru';
 
   return 'en';
 }
 
+// Pre-build inverse map: lowercase English phrase -> translation key
+const englishPhraseToKey: Record<string, string> = {};
+const populateInverse = (dict: Record<string, string>) => {
+  if (!dict) return;
+  for (const [k, v] of Object.entries(dict)) {
+    if (typeof v === 'string' && v.trim()) {
+      const cleanVal = v.toLowerCase().trim();
+      if (!englishPhraseToKey[cleanVal]) {
+        englishPhraseToKey[cleanVal] = k;
+      }
+    }
+  }
+};
+if ((translations as any)['en']) populateInverse((translations as any)['en']);
+if (commonTranslations['en']) populateInverse(commonTranslations['en']);
+
 export function LanguageProvider({ children }: { children: ReactNode }) {
   const [language, setLanguage] = useState<Language>(() => detectUserLanguage());
 
+  useEffect(() => {
+    startUniversalDomTranslator(language);
+  }, [language]);
+
   const changeLanguage = (newLang: Language) => {
     setLanguage(newLang);
-    localStorage.setItem('worldbank_language', newLang);
+    try {
+      localStorage.setItem('worldbank_language', newLang);
+      if (typeof document !== 'undefined') {
+        document.documentElement.lang = newLang;
+        document.documentElement.dir = newLang === 'ar' ? 'rtl' : 'ltr';
+      }
+    } catch (e) {
+      console.warn('Could not persist language preference:', e);
+    }
   };
 
   const t = (key: string): string => {
-    return (translations[language] as any)[key] || key;
+    if (!key) return '';
+
+    const cleanInput = String(key).trim();
+    const cleanLower = cleanInput.toLowerCase();
+
+    // 1. Comprehensive Regional Dictionary lookup
+    const compDict = comprehensiveTranslations[language];
+    if (compDict && compDict[cleanInput]) return compDict[cleanInput];
+    if (compDict && compDict[cleanLower]) return compDict[cleanLower];
+
+    // 2. Direct lookup in primary dictionary
+    const langDict = (translations as any)[language];
+    if (langDict && langDict[cleanInput]) return langDict[cleanInput];
+
+    // 3. Direct lookup in common dictionary
+    const commonDict = commonTranslations[language];
+    if (commonDict && commonDict[cleanInput]) return commonDict[cleanInput];
+
+    // 4. Normalized key lookup (e.g., "Total Balance" -> "total_balance", "Recent Transactions" -> "recent_transactions")
+    const norm = cleanLower.replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+    if (compDict && compDict[norm]) return compDict[norm];
+    if (langDict && langDict[norm]) return langDict[norm];
+    if (commonDict && commonDict[norm]) return commonDict[norm];
+
+    // 5. Dot-notation or underscore aliases
+    const dotted = norm.replace(/_/g, '.');
+    if (langDict && langDict[dotted]) return langDict[dotted];
+    if (commonDict && commonDict[dotted]) return commonDict[dotted];
+
+    // 6. Natural Language Phrase translation via DOM translator engine
+    if (language !== 'en') {
+      const naturalTranslated = translateString(cleanInput, language);
+      if (naturalTranslated && naturalTranslated !== cleanInput) {
+        return naturalTranslated;
+      }
+    }
+
+    // 7. English phrase to key reverse mapping (translates English natural phrases into current language)
+    if (language !== 'en') {
+      const mappedKey = englishPhraseToKey[cleanLower] || englishPhraseToKey[norm];
+      if (mappedKey) {
+        if (compDict && compDict[mappedKey]) return compDict[mappedKey];
+        if (langDict && langDict[mappedKey]) return langDict[mappedKey];
+        if (commonDict && commonDict[mappedKey]) return commonDict[mappedKey];
+      }
+    }
+
+    // 8. Fallback to English primary dictionary
+    const enComp = comprehensiveTranslations['en'];
+    if (enComp && enComp[cleanInput]) return enComp[cleanInput];
+    if (enComp && enComp[norm]) return enComp[norm];
+
+    const enDict = (translations as any)['en'];
+    if (enDict && enDict[cleanInput]) return enDict[cleanInput];
+    if (enDict && enDict[norm]) return enDict[norm];
+    if (enDict && enDict[dotted]) return enDict[dotted];
+
+    // 9. Fallback to English common dictionary
+    const enCommon = commonTranslations['en'];
+    if (enCommon && enCommon[cleanInput]) return enCommon[cleanInput];
+    if (enCommon && enCommon[norm]) return enCommon[norm];
+    if (enCommon && enCommon[dotted]) return enCommon[dotted];
+
+    // 10. Human-friendly title formatting for any leftover snake_case or dotted keys
+    if (cleanInput.includes('_') || cleanInput.includes('.')) {
+      return cleanInput
+        .replace(/[._]+/g, ' ')
+        .split(' ')
+        .filter(Boolean)
+        .map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
+        .join(' ');
+    }
+
+    return cleanInput;
   };
 
   return (
-    <LanguageContext.Provider value={{ language, setLanguage: changeLanguage, t }}>
+    <LanguageContext.Provider value={{ language, setLanguage: changeLanguage, t, supportedLanguages }}>
       {children}
     </LanguageContext.Provider>
   );

@@ -78,11 +78,21 @@ export default function TransferFailed() {
             </Button>
             
             <div className="flex space-x-2">
-              <Button variant="outline" size="sm" className="flex-1">
+              <Button 
+                variant="outline" 
+                size="sm" 
+                className="flex-1"
+                onClick={() => setLocation("/customer-support")}
+              >
                 <Phone className="w-4 h-4 mr-2" />
                 Call Support
               </Button>
-              <Button variant="outline" size="sm" className="flex-1">
+              <Button 
+                variant="outline" 
+                size="sm" 
+                className="flex-1"
+                onClick={() => setLocation("/support-ticket")}
+              >
                 <Mail className="w-4 h-4 mr-2" />
                 Email Support
               </Button>
@@ -93,7 +103,7 @@ export default function TransferFailed() {
               onClick={() => setLocation("/dashboard")}
               className="w-full"
             >
-              Return to Dashboard
+              Done
             </Button>
           </div>
 

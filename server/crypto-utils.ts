@@ -5,10 +5,10 @@ import { randomBytes } from 'crypto';
  */
 
 export function generateAccountNumber(): string {
-  // Generate 8-digit account number using crypto
+  // Standard 10-digit banking account number format (e.g. 1008293412)
   const bytes = randomBytes(4);
-  const randomNum = bytes.readUInt32BE(0) % 90000000;
-  return String(10000000 + randomNum);
+  const randomNum = bytes.readUInt32BE(0) % 900000000;
+  return String(1000000000 + randomNum);
 }
 
 export function generateTransferPin(): string {
@@ -25,7 +25,7 @@ export function generateTransactionId(): string {
   return `TXN-${timestamp}-${randomStr}`;
 }
 
-export function generateReferenceNumber(prefix: string = 'WB'): string {
+export function generateReferenceNumber(prefix: string = 'REF'): string {
   const timestamp = Date.now();
   const random = randomBytes(6).toString('hex').toUpperCase();
   return `${prefix}-${timestamp}-${random}`;

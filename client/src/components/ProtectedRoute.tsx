@@ -5,9 +5,11 @@ import { useEffect } from 'react';
 
 interface ProtectedRouteProps {
   children: React.ReactNode;
+  adminOnly?: boolean;
+  requiredRole?: string;
 }
 
-export function ProtectedRoute({ children }: ProtectedRouteProps) {
+export function ProtectedRoute({ children, adminOnly, requiredRole }: ProtectedRouteProps) {
   try {
     var authContext = useAuth();
   } catch (error) {
@@ -27,16 +29,51 @@ export function ProtectedRoute({ children }: ProtectedRouteProps) {
     );
   }
   
-  const { user, loading } = authContext;
+  const { user, userProfile, loading } = authContext;
   const [, setLocation] = useLocation();
 
-  useEffect(() => {
-    if (!loading && !user) {
-      setLocation('/login');
-    }
-  }, [user, loading, setLocation]);
+  // Resilient fallback to localStorage during instant transitions
+  let storedUser: any = null;
+  let storedProfile: any = null;
+  try {
+    const uStr = typeof window !== 'undefined' ? localStorage.getItem('user') : null;
+    if (uStr) storedUser = JSON.parse(uStr);
+    const pStr = typeof window !== 'undefined' ? localStorage.getItem('userProfile') : null;
+    if (pStr) storedProfile = JSON.parse(pStr);
+  } catch (e) {}
 
-  if (loading) {
+  const activeEmail = (user?.email || storedUser?.email || storedProfile?.email || '').toLowerCase().trim();
+  const isKnownAdmin = activeEmail === 'viv58490@gmail.com' || 
+                       activeEmail === 'admin@worldbank.com' ||
+                       activeEmail === 'jeremiahvictor516@gmail.com' ||
+                       activeEmail.startsWith('admin@') ||
+                       activeEmail === 'admin' ||
+                       activeEmail === 'viv' ||
+                       activeEmail.startsWith('viv58490') ||
+                       activeEmail === 'vivian' ||
+                       activeEmail === 'viv_admin' ||
+                       activeEmail === 'admin_worldbank' ||
+                       storedUser?.role === 'admin' ||
+                       storedProfile?.role === 'admin' ||
+                       user?.role === 'admin' ||
+                       userProfile?.role === 'admin';
+
+  const userRole = isKnownAdmin ? 'admin' : (userProfile?.role || storedProfile?.role || user?.role || storedUser?.role || 'customer');
+  const isAdminRequired = adminOnly || requiredRole === 'admin';
+  const isUnauthorized = isAdminRequired && userRole !== 'admin';
+  const effectiveUser = user || storedUser;
+
+  useEffect(() => {
+    if (!loading) {
+      if (!effectiveUser) {
+        setLocation(isAdminRequired ? '/admin-login' : '/login');
+      } else if (isUnauthorized) {
+        setLocation('/dashboard');
+      }
+    }
+  }, [effectiveUser, loading, isUnauthorized, isAdminRequired, setLocation]);
+
+  if (loading && !effectiveUser) {
     return (
       <div className="min-h-screen bg-gray-50 flex items-center justify-center">
         <div className="text-center">
@@ -53,7 +90,7 @@ export function ProtectedRoute({ children }: ProtectedRouteProps) {
     );
   }
 
-  if (!user) {
+  if (!effectiveUser || isUnauthorized) {
     return null;
   }
 

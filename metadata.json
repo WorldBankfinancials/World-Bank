@@ -1,0 +1,6 @@
+{
+  "name": "World Bank",
+  "description": "International core and digital banking platform with multi-currency accounts, real-time transfers, cards, and treasury services.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

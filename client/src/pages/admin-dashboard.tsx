@@ -27,12 +27,15 @@ import {
   Camera
 } from "lucide-react";
 import Header from "@/components/Header";
+import AdminNavHeader from "@/components/AdminNavHeader";
 import { apiRequest } from "@/lib/queryClient";
 import type { Transaction, User } from "@shared/schema";
 import { useLocation } from "wouter";
 import { useToast } from "@/hooks/use-toast";
 import { useRealtimeTransactions } from "@/hooks/useRealtimeTransactions";
 import { CustomerData } from "@/types";
+import { useAuth } from "@/contexts/AuthContext";
+import { useEffect } from "react";
 
 
 interface SupportTicket {
@@ -62,12 +65,25 @@ interface PendingTransfer extends Transaction {
 export default function AdminDashboard() {
   const { toast } = useToast();
   const [selectedTab, setSelectedTab] = useState("transfers");
-  const [adminNotes, setAdminNotes] = useState<{ [key: number]: string }>({});
+  const [adminNotes, setAdminNotes] = useState<{ [key: string]: string }>({});
   const queryClient = useQueryClient();
   const [, setLocation] = useLocation();
+  const { user, userProfile, loading: authLoading } = useAuth();
+
+  // Role guard — redirect non-admins
+  useEffect(() => {
+    if (authLoading) return;
+    const storedProfile = localStorage.getItem('userProfile');
+    const profile = storedProfile ? JSON.parse(storedProfile) : null;
+    const role = profile?.role || userProfile?.role;
+    if (role && role !== 'admin') {
+      toast({ title: 'Access Denied', description: 'Admin role required.', variant: 'destructive' });
+      setLocation('/login');
+    }
+  }, [user, userProfile, authLoading]);
 
   // Real-time updates via Supabase Realtime
-  useRealtimeTransactions(undefined, true);
+  useRealtimeTransactions();
 
   // Fetch real customer data from API
   const { data: customers = [], isLoading: customersLoading } = useQuery<CustomerData[]>({
@@ -95,22 +111,40 @@ export default function AdminDashboard() {
   const uploadProfilePicMutation = useMutation({
     mutationFn: async ({ userId, imageFile }: { userId: number | string; imageFile: File }) => {
       const { authenticatedFetch } = await import('@/lib/queryClient');
-      const formData = new FormData();
-      formData.append('profilePic', imageFile);
-      
+      const base64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result as string);
+        reader.onerror = reject;
+        reader.readAsDataURL(imageFile);
+      });
       const response = await authenticatedFetch(`/api/admin/customers/${userId}/profile-picture`, {
         method: 'POST',
-        body: formData,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ profilePhoto: base64, avatarUrl: base64 }),
       });
       
       if (!response.ok) {
-        throw new Error('Failed to upload profile picture');
+        const err = await response.json().catch(() => ({}));
+        throw new Error(err?.error || err?.message || 'Failed to upload profile picture');
       }
       
       return response.json();
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['/api/admin/customers'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/user'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/profile'] });
+      toast({
+        title: "Profile Photo Updated",
+        description: "Customer profile photo has been updated and synchronized.",
+      });
+    },
+    onError: (err: any) => {
+      toast({
+        title: "Upload Failed",
+        description: err?.message || "Could not update profile photo.",
+        variant: "destructive",
+      });
     },
   });
 
@@ -148,7 +182,7 @@ export default function AdminDashboard() {
 
   // Transfer approval mutation
   const approveTransferMutation = useMutation({
-    mutationFn: async ({ transferId, notes }: { transferId: number; notes?: string }) => {
+    mutationFn: async ({ transferId, notes }: { transferId: string | number; notes?: string }) => {
       const { authenticatedFetch } = await import('@/lib/queryClient');
       const response = await authenticatedFetch(`/api/admin/transfers/${transferId}/approve`, {
         method: 'POST',
@@ -165,7 +199,7 @@ export default function AdminDashboard() {
 
   // Transfer rejection mutation
   const rejectTransferMutation = useMutation({
-    mutationFn: async ({ transferId, notes }: { transferId: number; notes: string }) => {
+    mutationFn: async ({ transferId, notes }: { transferId: string | number; notes: string }) => {
       const { authenticatedFetch } = await import('@/lib/queryClient');
       const response = await authenticatedFetch(`/api/admin/transfers/${transferId}/reject`, {
         method: 'POST',
@@ -182,7 +216,7 @@ export default function AdminDashboard() {
 
   // Support ticket update mutation
   const updateTicketMutation = useMutation({
-    mutationFn: async ({ ticketId, status, resolution }: { ticketId: number; status: string; resolution?: string }) => {
+    mutationFn: async ({ ticketId, status, resolution }: { ticketId: string | number; status: string; resolution?: string }) => {
       const { authenticatedFetch } = await import('@/lib/queryClient');
       const response = await authenticatedFetch(`/api/admin/support-tickets/${ticketId}`, {
         method: 'PATCH',
@@ -196,16 +230,16 @@ export default function AdminDashboard() {
     },
   });
 
-  const handleApprove = (transferId: number) => {
+  const handleApprove = (transferId: string | number) => {
     approveTransferMutation.mutate({
       transferId,
-      notes: adminNotes[transferId] || undefined
+      notes: adminNotes[String(transferId)] || undefined
     });
-    setAdminNotes(prev => ({ ...prev, [transferId]: '' }));
+    setAdminNotes(prev => ({ ...prev, [String(transferId)]: '' }));
   };
 
-  const handleReject = (transferId: number) => {
-    const notes = adminNotes[transferId];
+  const handleReject = (transferId: string | number) => {
+    const notes = adminNotes[String(transferId)];
     if (!notes) {
       toast({
         title: 'Rejection Reason Required',
@@ -215,14 +249,14 @@ export default function AdminDashboard() {
       return;
     }
     rejectTransferMutation.mutate({ transferId, notes });
-    setAdminNotes(prev => ({ ...prev, [transferId]: '' }));
+    setAdminNotes(prev => ({ ...prev, [String(transferId)]: '' }));
   };
 
-  const handleTicketUpdate = (ticketId: number, status: string, resolution?: string) => {
+  const handleTicketUpdate = (ticketId: string | number, status: string, resolution?: string) => {
     updateTicketMutation.mutate({ ticketId, status, resolution });
   };
 
-  const adminUser = {
+  const adminUser: any = {
     id: 1,
     username: "admin",
     firstName: "World",
@@ -233,8 +267,30 @@ export default function AdminDashboard() {
     accountId: 1,
     profession: "Banking Administrator",
     isVerified: true,
-    role: "admin"
+    role: "admin",
+    fullName: "World Bank",
+    idType: null,
+    idNumber: null,
+    transferPin: null,
+    annualIncome: null,
+    address: null,
+    city: null,
+    state: null,
+    postalCode: null,
+    country: null,
+    dateOfBirth: null,
+    mothersMaidenName: null,
+    citizenship: null,
+    taxId: null,
+    industry: null,
+    phone: null,
+    isActive: true,
+    createdAt: new Date(),
+    updatedAt: null
   };
+
+  // Render guard — block non-admins from seeing admin content
+  if (userProfile && userProfile.role !== 'admin') return null;
 
   // Show loading state
   if (customersLoading || transfersLoading || ticketsLoading) {
@@ -249,10 +305,10 @@ export default function AdminDashboard() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <Header user={adminUser} />
+    <div className="min-h-screen w-full max-w-full bg-gray-50 pb-16 overflow-x-hidden">
+      <AdminNavHeader current="dashboard" />
       
-      <div className="px-4 py-6">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 pb-20">
         {/* Admin Header */}
         <div className="flex items-center justify-between mb-6">
           <div>
@@ -291,7 +347,7 @@ export default function AdminDashboard() {
                 <Users className="w-5 h-5 text-blue-600" />
                 <div>
                   <p className="text-sm text-gray-600">Customers</p>
-                  <p className="text-xl font-bold">{adminStats && 'totalCustomers' in adminStats ? adminStats.totalCustomers : 0}</p>
+                  <p className="text-xl font-bold">{(adminStats as any)?.totalCustomers || 0}</p>
                 </div>
               </div>
             </CardContent>
@@ -303,7 +359,7 @@ export default function AdminDashboard() {
                 <CreditCard className="w-5 h-5 text-green-600" />
                 <div>
                   <p className="text-sm text-gray-600">Today's Volume</p>
-                  <p className="text-xl font-bold">${adminStats && 'todayVolume' in adminStats ? adminStats.todayVolume : 0}</p>
+                  <p className="text-xl font-bold">${(adminStats as any)?.todayVolume || 0}</p>
                 </div>
               </div>
             </CardContent>
@@ -324,6 +380,18 @@ export default function AdminDashboard() {
 
         {/* Quick Actions */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+          <Card className="cursor-pointer hover:shadow-md transition-shadow border-2 border-blue-500 bg-blue-50" onClick={() => setLocation("/admin-panel")}>
+            <CardContent className="p-4">
+              <div className="flex items-center space-x-3">
+                <Shield className="w-8 h-8 text-blue-600" />
+                <div>
+                  <h3 className="font-semibold text-blue-700">Admin Control Center</h3>
+                  <p className="text-sm text-blue-600">Full banking management panel</p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
           <Card className="cursor-pointer hover:shadow-md transition-shadow" onClick={() => setLocation("/customer-management")}>
             <CardContent className="p-4">
               <div className="flex items-center space-x-3">
@@ -409,8 +477,8 @@ export default function AdminDashboard() {
                           <Textarea
                             id={`notes-${transfer.id}`}
                             placeholder="Add notes about this transfer..."
-                            value={adminNotes[transfer.id] || ''}
-                            onChange={(e) => setAdminNotes(prev => ({ ...prev, [transfer.id]: e.target.value }))}
+                            value={adminNotes[String(transfer.id)] || ''}
+                            onChange={(e) => setAdminNotes(prev => ({ ...prev, [String(transfer.id)]: e.target.value }))}
                             className="mt-1"
                           />
                         </div>
@@ -535,11 +603,11 @@ export default function AdminDashboard() {
                         <div className="flex justify-between items-start mb-4">
                           <div className="flex items-center space-x-4">
                             <div className="relative">
-                              {customer.avatarUrl ? (
+                              {(customer.avatarUrl || (customer as any).profilePhoto) ? (
                                 <img 
-                                  src={customer.avatarUrl} 
+                                  src={customer.avatarUrl || (customer as any).profilePhoto} 
                                   alt={customer.fullName}
-                                  className="w-16 h-16 rounded-full object-cover"
+                                  className="w-16 h-16 rounded-full object-cover border border-slate-200"
                                 />
                               ) : (
                                 <div className="w-16 h-16 rounded-full bg-gray-200 flex items-center justify-center">
@@ -585,7 +653,7 @@ export default function AdminDashboard() {
                               </Badge>
                             )}
                             {customer.isOnline && (
-                              <Badge className="bg-blue-100 text-blue-800">Online</Badge>
+                              <Badge className="bg-emerald-100 text-emerald-800">Active</Badge>
                             )}
                           </div>
                         </div>

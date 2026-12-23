@@ -1,52 +1,106 @@
-import { useEffect, useState } from 'react';
+import { useState, useEffect } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useAuth } from '@/contexts/AuthContext';
 import { authenticatedFetch } from '@/lib/queryClient';
 
-export function Avatar({ size = 48 }: { size?: number }) {
-  const [profileImageData, setProfileImageData] = useState<string>("");
+interface AvatarProps {
+  size?: number;
+  src?: string | null;
+  alt?: string;
+  className?: string;
+}
 
+export function Avatar({ size = 48, src, alt = 'Profile', className = '' }: AvatarProps) {
+  const { userProfile, user } = useAuth();
+  const [imgError, setImgError] = useState(false);
+  const queryClient = useQueryClient();
+
+  // Reactively fetch user profile to sync avatar updates immediately
+  const { data: userData } = useQuery<any>({
+    queryKey: ['/api/user'],
+    queryFn: async () => {
+      try {
+        const res = await authenticatedFetch('/api/user');
+        if (!res.ok) return null;
+        return await res.json();
+      } catch {
+        return null;
+      }
+    },
+    staleTime: 3000,
+    refetchInterval: 3000,
+  });
+
+  // Listen for real-time user-profile-updated custom event
   useEffect(() => {
-    authenticatedFetch('/api/user')
-      .then(async res => {
-        if (!res.ok) {
-          return null;
-        }
-        try {
-          return await res.json();
-        } catch (e) {
-          return null;
-        }
-      })
-      .then(data => {
-        if (data && data.avatarUrl && data.avatarUrl.startsWith('data:image/')) {
-          setProfileImageData(data.avatarUrl);
-        } else {
-          // Use default image
-          setProfileImageData("data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/2wBDAQcHBwoIChMKChMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCj/wAARCABkAGQDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoGRCEKhscEUUtHwJDNicoIJChYXGBkaJSYnKCkqNDU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6g4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2drh4uPk5ebn6Onq8fLz9PX29/j5+v/aAAwDAQACEQMRAD8A/fyiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKAP/2Q==");
-        }
-      })
-      .catch(error => {
-        setProfileImageData("data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/2wBDAQcHBwoIChMKChMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCj/wAARCABkAGQDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoGRCEKhscEUUtHwJDNicoIJChYXGBkaJSYnKCkqNDU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6g4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2drh4uPk5ebn6Onq8fLz9PX29/j5+v/aAAwDAQACEQMRAD8A/fyiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKAP/2Q==");
-      });
-  }, []);
+    const handleUpdate = () => {
+      setImgError(false);
+      queryClient.invalidateQueries({ queryKey: ['/api/user'] });
+    };
+    window.addEventListener('user-profile-updated', handleUpdate);
+    return () => window.removeEventListener('user-profile-updated', handleUpdate);
+  }, [queryClient]);
+
+  const photoCandidate =
+    src ||
+    userData?.avatarUrl ||
+    userData?.profilePhoto ||
+    userProfile?.avatarUrl ||
+    userProfile?.profilePhoto ||
+    (user as any)?.avatarUrl ||
+    null;
+
+  const validPhoto = photoCandidate && typeof photoCandidate === 'string' && photoCandidate.trim().length > 10;
+
+  const displayName =
+    userData?.fullName ||
+    userProfile?.fullName ||
+    user?.fullName ||
+    (user?.email ? user.email.split('@')[0] : 'U');
+
+  const initials = displayName
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((p: string) => p[0]?.toUpperCase() || '')
+    .join('') || 'WB';
+
+  const isFull = className?.includes('w-full');
 
   return (
-    <div style={{
-      position: 'relative',
-      display: 'inline-block',
-      width: `${size}px`,
-      height: `${size}px`
-    }}>
-      <img 
-        src={profileImageData}
-        alt="Profile"
-        style={{
-          width: '100%',
-          height: '100%',
-          borderRadius: '50%',
-          objectFit: 'cover',
-          border: '2px solid #dbeafe'
-        }}
-      />
+    <div
+      className={`relative flex items-center justify-center rounded-full overflow-hidden shrink-0 select-none p-0 m-0 ${className}`}
+      style={{
+        width: isFull ? '100%' : `${size}px`,
+        height: isFull ? '100%' : `${size}px`,
+        minWidth: isFull ? '100%' : `${size}px`,
+        minHeight: isFull ? '100%' : `${size}px`,
+      }}
+    >
+      {validPhoto && !imgError ? (
+        <img
+          src={photoCandidate}
+          alt={alt || displayName}
+          onError={() => setImgError(true)}
+          className="w-full h-full block object-cover scale-[1.08] transform-gpu pointer-events-none select-none"
+          style={{
+            width: '100%',
+            height: '100%',
+            maxWidth: '100%',
+            maxHeight: '100%',
+            objectFit: 'cover',
+            objectPosition: 'center',
+            display: 'block',
+          }}
+        />
+      ) : (
+        <div
+          className="w-full h-full flex items-center justify-center font-bold text-white shadow-inner bg-gradient-to-tr from-blue-700 via-indigo-600 to-sky-500 scale-[1.04]"
+          style={{ fontSize: `${Math.max(10, Math.floor(size * 0.38))}px` }}
+        >
+          {initials}
+        </div>
+      )}
     </div>
   );
 }

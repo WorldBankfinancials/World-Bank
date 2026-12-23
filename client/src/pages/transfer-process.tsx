@@ -66,7 +66,7 @@ export default function TransferProcess({ transferData, onBack, onComplete }: Tr
     setIsProcessing(true);
 
     // Generate transaction ID
-    const txId = `WB-${Date.now()}-${Math.random().toString(36).substr(2, 9).toUpperCase()}`;
+    const txId = `TRX-${Date.now()}-${Math.random().toString(36).substr(2, 9).toUpperCase()}`;
     setTransactionId(txId);
 
     try {

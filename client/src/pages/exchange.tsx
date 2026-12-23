@@ -138,22 +138,22 @@ export default function Exchange() {
     .slice(0, 6) as [string, number][] : [];
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-gray-50 pb-16">
       <Header />
       
-      <div className="pt-16 pb-20">
-        {/* Page Header */}
-        <div className="px-4 py-6">
-          <div className="flex items-center justify-between mb-6">
+      <div className="max-w-3xl mx-auto px-4 sm:px-6 py-6 pb-20">
+        {/* Header Action */}
+        <div className="mb-6">
+          <div className="flex items-center justify-between">
             <div>
-              <h1 className="text-2xl font-bold text-gray-900">{t('currency_exchange') || 'Currency Exchange'}</h1>
-              <p className="text-gray-600">{t('convert_currencies') || 'Convert currencies with real-time rates'}</p>
+              <p className="text-gray-600 text-sm">{t('convert_currencies') || 'Convert currencies with real-time institutional foreign exchange rates'}</p>
             </div>
-            <Button onClick={handleRefreshRates} variant="outline" size="sm">
+            <Button onClick={handleRefreshRates} variant="outline" size="sm" className="cursor-pointer">
               <RefreshCw className={`w-4 h-4 mr-2 ${ratesLoading ? 'animate-spin' : ''}`} />
               {t('refresh') || 'Refresh'}
             </Button>
           </div>
+        </div>
 
           {/* Exchange Calculator */}
           <Card className="mb-6">
@@ -294,10 +294,7 @@ export default function Exchange() {
               </div>
             </CardContent>
           </Card>
-        </div>
       </div>
-
-      <BottomNavigation />
     </div>
   );
 }

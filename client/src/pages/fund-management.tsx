@@ -5,8 +5,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from '@/hooks/use-toast';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Minus, DollarSign, Search } from "lucide-react";
+import AdminNavHeader from '@/components/AdminNavHeader';
 
 interface Customer {
   id: number;
@@ -18,6 +19,7 @@ interface Customer {
 
 export default function FundManagement() {
   const { toast } = useToast();
+  const queryClient = useQueryClient();
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
   const [adjustAmount, setAdjustAmount] = useState("");
@@ -64,6 +66,7 @@ export default function FundManagement() {
 
       if (!response.ok) throw new Error('Failed to adjust balance');
 
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/customers'] });
       toast({
         title: "Success",
         description: `Balance ${type === 'add' ? 'added' : 'subtracted'} successfully`,
@@ -80,8 +83,9 @@ export default function FundManagement() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 p-4">
-      <div className="max-w-6xl mx-auto space-y-6">
+    <div className="min-h-screen bg-gray-50 pb-16">
+      <AdminNavHeader current="funding" />
+      <div className="max-w-6xl mx-auto p-4 sm:p-6 space-y-6">
         <div>
           <h1 className="text-3xl font-bold mb-2">Fund Management</h1>
           <p className="text-gray-600">Manage customer funds and balances</p>

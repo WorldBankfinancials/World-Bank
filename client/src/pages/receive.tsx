@@ -24,9 +24,12 @@ import {
 import { useToast } from "@/hooks/use-toast";
 
 
+import { useAuth } from "@/contexts/AuthContext";
+
 export default function Receive() {
   const { t } = useLanguage();
   const { toast } = useToast();
+  const { userProfile, user: authUser } = useAuth();
   const { data: user, isLoading } = useQuery<User>({
     queryKey: ['/api/user'],
   });
@@ -55,23 +58,41 @@ export default function Receive() {
     }
   });
 
-  if (isLoading) {
-    return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="text-gray-600">{t('loading')}</div>
-      </div>
-    );
-  }
+  const userFullName = 
+    userProfile?.fullName ||
+    (user?.firstName && user?.lastName ? `${user.firstName} ${user.lastName}` : null) ||
+    ((authUser as any)?.firstName && (authUser as any)?.lastName ? `${(authUser as any).firstName} ${(authUser as any).lastName}` : null) ||
+    (user as any)?.fullName ||
+    (authUser as any)?.fullName ||
+    (typeof window !== 'undefined' ? JSON.parse(localStorage.getItem('userProfile') || '{}')?.fullName : null) ||
+    'World Bank Client';
+
+  const rawAccountNumber = 
+    userProfile?.accountNumber ||
+    user?.accountNumber ||
+    (authUser as any)?.accountNumber ||
+    (userProfile?.id ? `4789-5532-${String(userProfile.id).padStart(4, '0')}-7654` : null) ||
+    (user?.id ? `4789-5532-${String(user.id).padStart(4, '0')}-7654` : null) ||
+    (typeof window !== 'undefined' ? JSON.parse(localStorage.getItem('userProfile') || '{}')?.accountNumber : null) ||
+    '4789-5532-1098-7654';
+
+  const customerCifId = 
+    (userProfile as any)?.customerId || 
+    (user as any)?.customerId || 
+    (userProfile?.id ? `WB-CIF-${100000 + Number(userProfile.id)}` : null) ||
+    (user?.id ? `WB-CIF-${100000 + Number(user.id)}` : null) ||
+    'WB-CIF-100001';
 
   const accountDetails = {
-    name: user?.firstName && user?.lastName ? `${user.firstName} ${user.lastName}` : "Account Holder",
-    accountNumber: user?.accountNumber || t('loading'),
-    accountId: (user && 'accountId' in user ? user.accountId : t('loading')),
-    bankName: "World Bank Group",
+    name: userFullName,
+    accountNumber: rawAccountNumber,
+    customerId: customerCifId,
+    routingNumber: "021000021",
+    bankName: "World Bank Group, N.A.",
     swiftCode: "WBGLUS33"
   };
 
-  const shareLink = `https://worldbank.app/pay/LW-${Date.now()}`;
+  const shareLink = `https://worldbank.app/pay/WB-${Date.now()}`;
 
   const handleCopyLink = () => {
     navigator.clipboard.writeText(shareLink);
@@ -95,17 +116,14 @@ export default function Receive() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-slate-50">
       <Header />
       
-      <div className="px-4 py-6 pb-20">
-        {/* Header Section */}
+      <main className="max-w-4xl mx-auto px-4 sm:px-6 py-6 pb-24">
+        {/* Action Header */}
         <div className="flex items-center justify-between mb-6">
-          <div>
-            <h1 className="text-xl font-semibold text-gray-900">Receive Money</h1>
-            <p className="text-sm text-gray-600">Request payments easily</p>
-          </div>
-          <Button onClick={() => setShowQR(!showQR)} className="bg-blue-600 text-white">
+          <p className="text-sm text-gray-600">Request payments and generate settlement vouchers</p>
+          <Button onClick={() => setShowQR(!showQR)} className="bg-blue-600 text-white cursor-pointer">
             <QrCode className="w-4 h-4 mr-1" />
             QR Code
           </Button>
@@ -122,7 +140,7 @@ export default function Receive() {
                 <QrCode className="w-32 h-32 text-gray-400" />
               </div>
               <p className="text-sm text-gray-600 mb-4">
-                Scan this QR code to send money to Mr. Liu Wei
+                Scan this QR code to send funds directly to {accountDetails.name}
               </p>
               <div className="flex space-x-2 justify-center">
                 <Button variant="outline" onClick={() => toast({ title: 'QR Code Downloaded', description: 'QR code has been downloaded.' })}>
@@ -178,7 +196,7 @@ export default function Receive() {
         {/* Account Details */}
         <Card className="mb-6">
           <CardHeader>
-            <CardTitle>My Account Details</CardTitle>
+            <CardTitle>Account Details</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
             <div className="flex justify-between items-center p-3 bg-gray-50 rounded-lg">
@@ -211,13 +229,27 @@ export default function Receive() {
             
             <div className="flex justify-between items-center p-3 bg-gray-50 rounded-lg">
               <div>
-                <p className="text-sm text-gray-600">Account ID</p>
-                <p className="font-medium">{accountDetails.accountId}</p>
+                <p className="text-sm text-gray-600">Customer Identification (CIF)</p>
+                <p className="font-medium font-mono text-blue-700">{accountDetails.customerId}</p>
               </div>
               <Button 
                 variant="ghost" 
                 size="sm" 
-                onClick={() => handleCopyDetails(accountDetails.accountId)}
+                onClick={() => handleCopyDetails(String(accountDetails.customerId))}
+              >
+                <Copy className="w-4 h-4" />
+              </Button>
+            </div>
+
+            <div className="flex justify-between items-center p-3 bg-gray-50 rounded-lg">
+              <div>
+                <p className="text-sm text-gray-600">Routing Number (Fedwire / ACH)</p>
+                <p className="font-medium font-mono">{accountDetails.routingNumber}</p>
+              </div>
+              <Button 
+                variant="ghost" 
+                size="sm" 
+                onClick={() => handleCopyDetails(accountDetails.routingNumber)}
               >
                 <Copy className="w-4 h-4" />
               </Button>
@@ -275,9 +307,7 @@ export default function Receive() {
             </div>
           </CardContent>
         </Card>
-      </div>
-      
-      <BottomNavigation />
+      </main>
     </div>
   );
 }

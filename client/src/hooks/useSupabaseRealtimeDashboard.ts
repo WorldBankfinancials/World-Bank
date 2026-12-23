@@ -70,7 +70,7 @@ export function useSupabaseRealtimeAccounts(
     fetchAccountsData();
 
     // Try Supabase Realtime with async/await pattern to prevent blocking
-    let pollInterval: NodeJS.Timeout | null = null;
+    let pollInterval: ReturnType<typeof setTimeout> | null = null;
     let channel: any = null;
     let realtimeConnected = false;
 
@@ -91,11 +91,9 @@ export function useSupabaseRealtimeAccounts(
           )
           .subscribe((status: string) => {
             if (status === 'SUBSCRIBED') {
-              console.log('✅ Supabase Realtime CONNECTED for accounts');
               realtimeConnected = true;
               if (pollInterval) clearInterval(pollInterval);
             } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-              // Silently fallback to polling - WebSocket blocked in dev (HTTP only)
               if (!pollInterval) {
                 pollInterval = setInterval(fetchAccountsData, 8000);
               }
@@ -183,7 +181,7 @@ export function useSupabaseRealtimeTransactions(
 
     fetchTransactionsData();
 
-    let pollInterval: NodeJS.Timeout | null = null;
+    let pollInterval: ReturnType<typeof setTimeout> | null = null;
     let channel: any = null;
     let realtimeConnected = false;
 
@@ -203,11 +201,9 @@ export function useSupabaseRealtimeTransactions(
           )
           .subscribe((status: string) => {
             if (status === 'SUBSCRIBED') {
-              console.log('✅ Supabase Realtime CONNECTED for transactions');
               realtimeConnected = true;
               if (pollInterval) clearInterval(pollInterval);
             } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-              // Silently fallback to polling - WebSocket blocked in dev (HTTP only)
               if (!pollInterval) {
                 pollInterval = setInterval(fetchTransactionsData, 8000);
               }
@@ -285,7 +281,7 @@ export function useSupabaseRealtimeUserBalance(
 
     fetchUserData();
 
-    let pollInterval: NodeJS.Timeout | null = null;
+    let pollInterval: ReturnType<typeof setTimeout> | null = null;
     let channel: any = null;
     let realtimeConnected = false;
 
@@ -305,11 +301,9 @@ export function useSupabaseRealtimeUserBalance(
           )
           .subscribe((status: string) => {
             if (status === 'SUBSCRIBED') {
-              console.log('✅ Supabase Realtime CONNECTED for user balance');
               realtimeConnected = true;
               if (pollInterval) clearInterval(pollInterval);
             } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-              // Silently fallback to polling - WebSocket blocked in dev (HTTP only)
               if (!pollInterval) {
                 pollInterval = setInterval(fetchUserData, 8000);
               }

@@ -277,7 +277,7 @@ export default function About() {
 
         {/* Footer */}
         <div className="text-center mt-16 pt-8 border-t border-gray-200 text-sm text-gray-500 space-y-2">
-          <p>© 2025 World Bank Group. All rights reserved.</p>
+          <p>© 2026 World Bank Group. All rights reserved.</p>
           <p className="flex items-center justify-center space-x-1">
             <Shield className="w-3 h-3" />
             <span>Licensed and regulated financial institution. Member FDIC. SWIFT Member.</span>

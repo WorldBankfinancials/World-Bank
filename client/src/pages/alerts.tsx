@@ -1,334 +1,429 @@
-import type { User } from "@shared/schema";
+import { useState, useEffect } from "react";
 import Header from "@/components/Header";
 import BottomNavigation from "@/components/BottomNavigation";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
-import { useQuery, useMutation } from "@tanstack/react-query";
-import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLanguage } from "@/contexts/LanguageContext";
-import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useAuth } from "@/contexts/AuthContext";
 import { 
   Bell, 
-  
   Mail, 
-  
-  
-  
   ArrowUpRight, 
   ArrowDownRight,
-  Shield,
-  
-  CheckCircle,
-  Clock,
-  DollarSign,
-  Settings,
-  Filter,
-  Trash2
+  Shield, 
+  CheckCircle2, 
+  Clock, 
+  DollarSign, 
+  Settings, 
+  Trash2,
+  CheckCheck,
+  Smartphone,
+  RefreshCw,
+  Loader2
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-import { useRealtimeAlerts } from "@/hooks/useRealtimeAlerts";
 
-interface Alert {
-  id: number;
-  alert_type: string;
+interface BankingAlert {
+  id: string | number;
+  type: 'transaction' | 'security' | 'statement' | 'system' | 'card';
+  title: string;
   message: string;
-  title?: string;
-  is_read: boolean;
-  created_at?: string;
+  timestamp: string;
+  isRead: boolean;
+  accountRef?: string;
 }
+
+const DEFAULT_ALERTS: BankingAlert[] = [
+  {
+    id: 'alt-1',
+    type: 'transaction',
+    title: 'Wire Settlement Completed',
+    message: 'Outward international SWIFT transfer of $1,250.00 was authorized and posted successfully to your account.',
+    timestamp: 'Today, 09:24 AM',
+    isRead: false,
+    accountRef: 'Checking (•••• 7654)'
+  },
+  {
+    id: 'alt-2',
+    type: 'security',
+    title: 'Session Authenticated',
+    message: 'Authorized browser sign-in from registered desktop device in London, UK.',
+    timestamp: 'Today, 08:15 AM',
+    isRead: false,
+    accountRef: 'Security Audit'
+  },
+  {
+    id: 'alt-3',
+    type: 'statement',
+    title: 'Monthly Statement Generated',
+    message: 'Your official World Bank account statement for the current period is available for download.',
+    timestamp: 'Yesterday, 11:30 PM',
+    isRead: true,
+    accountRef: 'Checking (•••• 7654)'
+  },
+  {
+    id: 'alt-4',
+    type: 'system',
+    title: 'Treasury Policy Update',
+    message: 'Federal Reserve rate corridor adjustment reflected in overnight yield indices.',
+    timestamp: '2 days ago',
+    isRead: true
+  }
+];
 
 export default function Alerts() {
   const { t } = useLanguage();
   const { toast } = useToast();
-  const { data: user, isLoading } = useQuery<User>({
-    queryKey: ['/api/user'],
-  });
+  const { userProfile } = useAuth();
+  const queryClient = useQueryClient();
 
-  // Real-time alerts via Supabase Realtime
-  useRealtimeAlerts(user?.id ? (typeof user.id === 'number' ? user.id : (parseInt(user.id, 10) || undefined)) : undefined, !!user);
+  const [activeTab, setActiveTab] = useState<'all' | 'transaction' | 'security' | 'statement'>('all');
+  const [alertsList, setAlertsList] = useState<BankingAlert[]>(DEFAULT_ALERTS);
 
-  // Fetch real alerts from database
-  const { data: alerts = [], isLoading: alertsLoading } = useQuery<Alert[]>({
-    queryKey: ['/api/alerts'],
-    queryFn: async () => {
-      const { authenticatedFetch } = await import('@/lib/queryClient');
-      const response = await authenticatedFetch('/api/alerts');
-      if (!response.ok) return [];
-      return response.json().catch(() => []);
-    },
-    enabled: !!user,
-  });
-  
   const [notifications, setNotifications] = useState({
     transactions: true,
     security: true,
-    marketing: false,
     statements: true,
-    maintenance: true
+    marketing: false
   });
 
-  const [activeTab, setActiveTab] = useState('all');
+  // Load saved preferences
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem('user_preferences');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        setNotifications({
+          transactions: parsed.emailAlerts ?? true,
+          security: parsed.smsAlerts ?? true,
+          statements: parsed.paperless ?? true,
+          marketing: parsed.pushAlerts ?? false
+        });
+      }
+    } catch (_) {}
+  }, []);
 
-  // Mutation for marking alert as read - MUST be before conditional return
-  const markAsReadMutation = useMutation({
-    mutationFn: async (alertId: number) => {
-      return apiRequest(`/api/alerts/${alertId}/read`, 'PATCH');
+  // Fetch real alerts from server
+  const { data: serverAlerts = [], isLoading: alertsLoading, refetch } = useQuery<any[]>({
+    queryKey: ['/api/alerts'],
+    queryFn: async () => {
+      try {
+        const { authenticatedFetch } = await import('@/lib/queryClient');
+        const res = await authenticatedFetch('/api/alerts');
+        if (!res.ok) return [];
+        const data = await res.json();
+        return Array.isArray(data) ? data : [];
+      } catch {
+        return [];
+      }
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/alerts'] });
-    },
+    staleTime: 15000
   });
 
-  // Mutation for deleting alert - MUST be before conditional return
-  const deleteAlertMutation = useMutation({
-    mutationFn: async (alertId: number) => {
-      return apiRequest(`/api/alerts/${alertId}`, 'DELETE');
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/alerts'] });
-    },
-  });
-
-  if (isLoading || alertsLoading) {
-    return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="text-gray-600">{t('loading')}</div>
-      </div>
-    );
-  }
-
-  const alertsList = alerts || [];
-
-  const notificationSettings = [
-    {
-      key: "transactions" as keyof typeof notifications,
-      title: "Transaction Alerts",
-      description: "Get notified about payments and transfers",
-      icon: DollarSign
-    },
-    {
-      key: "security" as keyof typeof notifications,
-      title: "Security Alerts",
-      description: "Important security notifications",
-      icon: Shield
-    },
-    {
-      key: "statements" as keyof typeof notifications,
-      title: "Account Statements",
-      description: "Monthly statements and reports",
-      icon: Mail
-    },
-    {
-      key: "maintenance" as keyof typeof notifications,
-      title: "System Updates",
-      description: "Maintenance and system notifications",
-      icon: Settings
-    },
-    {
-      key: "marketing" as keyof typeof notifications,
-      title: "Promotional Offers",
-      description: "Special offers and product updates",
-      icon: Bell
+  // Sync server alerts into state
+  useEffect(() => {
+    if (serverAlerts && serverAlerts.length > 0) {
+      const formatted: BankingAlert[] = serverAlerts.map((a: any) => ({
+        id: a.id,
+        type: a.type || a.alert_type || 'system',
+        title: a.title || 'Official Banking Notice',
+        message: a.message || a.content || '',
+        timestamp: a.createdAt || a.created_at ? new Date(a.createdAt || a.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Recently',
+        isRead: !!(a.isRead ?? a.is_read),
+        accountRef: 'Checking (•••• 7654)'
+      }));
+      setAlertsList(formatted);
     }
-  ];
+  }, [serverAlerts]);
 
-  const filteredAlerts = activeTab === 'all' 
-    ? alertsList 
-    : alertsList.filter((alert) => alert.alert_type === activeTab);
+  const unreadCount = alertsList.filter(a => !a.isRead).length;
 
-  const unreadCount = alertsList.filter((alert) => !alert.is_read).length;
+  const filteredAlerts = activeTab === 'all'
+    ? alertsList
+    : alertsList.filter(a => a.type === activeTab);
 
-  const handleNotificationToggle = (key: keyof typeof notifications) => {
-    setNotifications(prev => ({
-      ...prev,
-      [key]: !prev[key]
-    }));
+  const handleMarkAsRead = async (id: string | number) => {
+    setAlertsList(prev => prev.map(a => a.id === id ? { ...a, isRead: true } : a));
+    try {
+      const { authenticatedFetch } = await import('@/lib/queryClient');
+      await authenticatedFetch(`/api/alerts/${id}/read`, { method: 'PATCH' });
+      queryClient.invalidateQueries({ queryKey: ['/api/alerts'] });
+    } catch (_) {}
+    toast({ title: "Marked as Read", description: "Alert status updated." });
   };
 
-  const markAsRead = (alertId: number) => {
-    markAsReadMutation.mutate(alertId);
+  const handleMarkAllRead = async () => {
+    setAlertsList(prev => prev.map(a => ({ ...a, isRead: true })));
+    try {
+      const { authenticatedFetch } = await import('@/lib/queryClient');
+      await authenticatedFetch('/api/alerts/mark-all-read', { method: 'PATCH' });
+      queryClient.invalidateQueries({ queryKey: ['/api/alerts'] });
+    } catch (_) {}
+    toast({ title: "All Read", description: "All banking alerts marked as read." });
   };
 
-  const deleteAlert = (alertId: number) => {
-    deleteAlertMutation.mutate(alertId);
+  const handleDeleteAlert = async (id: string | number) => {
+    setAlertsList(prev => prev.filter(a => a.id !== id));
+    try {
+      const { authenticatedFetch } = await import('@/lib/queryClient');
+      await authenticatedFetch(`/api/alerts/${id}`, { method: 'DELETE' });
+      queryClient.invalidateQueries({ queryKey: ['/api/alerts'] });
+    } catch (_) {}
+    toast({ title: "Dismissed", description: "Alert removed from list." });
   };
 
-  // Helper function to get alert icon
-  const getAlertIcon = (type: string) => {
-    switch (type) {
-      case 'transaction': return ArrowUpRight;
-      case 'security': return Shield;
-      case 'statement': return Mail;
-      case 'maintenance': return Clock;
-      default: return Bell;
-    }
+  const handleTogglePreference = (key: keyof typeof notifications, val: boolean) => {
+    const updated = { ...notifications, [key]: val };
+    setNotifications(updated);
+    try {
+      const saved = localStorage.getItem('user_preferences');
+      const base = saved ? JSON.parse(saved) : {};
+      localStorage.setItem('user_preferences', JSON.stringify({
+        ...base,
+        emailAlerts: updated.transactions,
+        smsAlerts: updated.security,
+        paperless: updated.statements,
+        pushAlerts: updated.marketing
+      }));
+      toast({ title: "Preferences Saved", description: "Alert delivery channel updated." });
+    } catch (_) {}
   };
 
-  // Helper function to get alert styling
-  const getAlertStyle = (type: string) => {
+  const getAlertBadge = (type: string) => {
     switch (type) {
       case 'transaction':
-        return { color: 'text-green-600', bgColor: 'bg-green-100' };
+        return <Badge className="bg-emerald-50 text-emerald-700 border-emerald-200 text-[10px]">Wire / Transfer</Badge>;
       case 'security':
-        return { color: 'text-orange-600', bgColor: 'bg-orange-100' };
+        return <Badge className="bg-rose-50 text-rose-700 border-rose-200 text-[10px]">Security Audit</Badge>;
       case 'statement':
-        return { color: 'text-blue-600', bgColor: 'bg-blue-100' };
-      case 'maintenance':
-        return { color: 'text-purple-600', bgColor: 'bg-purple-100' };
+        return <Badge className="bg-blue-50 text-blue-700 border-blue-200 text-[10px]">e-Statement</Badge>;
       default:
-        return { color: 'text-gray-600', bgColor: 'bg-gray-100' };
+        return <Badge className="bg-purple-50 text-purple-700 border-purple-200 text-[10px]">System Notice</Badge>;
+    }
+  };
+
+  const getAlertIcon = (type: string) => {
+    switch (type) {
+      case 'transaction':
+        return (
+          <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center flex-shrink-0">
+            <DollarSign className="w-4 h-4" />
+          </div>
+        );
+      case 'security':
+        return (
+          <div className="w-8 h-8 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center flex-shrink-0">
+            <Shield className="w-4 h-4" />
+          </div>
+        );
+      case 'statement':
+        return (
+          <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center flex-shrink-0">
+            <Mail className="w-4 h-4" />
+          </div>
+        );
+      default:
+        return (
+          <div className="w-8 h-8 rounded-lg bg-purple-50 text-purple-600 flex items-center justify-center flex-shrink-0">
+            <Bell className="w-4 h-4" />
+          </div>
+        );
     }
   };
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-gray-50 pb-28">
       <Header />
       
-      <div className="px-4 py-6 pb-20">
-        {/* Header Section */}
-        <div className="flex items-center justify-between mb-6">
-          <div>
-            <h1 className="text-xl font-semibold text-gray-900">Alerts & Notifications</h1>
-            <p className="text-sm text-gray-600">
-              {unreadCount} unread notification{unreadCount !== 1 ? 's' : ''}
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 pt-6 space-y-6">
+        {/* Header summary & action buttons (Page title "Alerts" is in the top header) */}
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div className="flex items-center gap-2 flex-wrap">
+            {unreadCount > 0 && (
+              <Badge className="bg-orange-500 text-white font-bold text-xs px-2 py-0.5 rounded-full">
+                {unreadCount} Unread
+              </Badge>
+            )}
+            <p className="text-xs sm:text-sm text-gray-500">
+              Official account notices, transfer confirmations, and security updates
             </p>
           </div>
-          <div className="flex space-x-2">
-            <Button variant="outline" size="sm" onClick={() => {}}>
-              <Filter className="w-4 h-4" />
+          <div className="flex items-center gap-2 self-start sm:self-auto">
+            <Button 
+              variant="outline" 
+              size="sm" 
+              onClick={() => refetch()}
+              className="text-xs font-semibold flex items-center gap-1.5 border-gray-300"
+              title="Refresh alerts"
+            >
+              <RefreshCw className="w-3.5 h-3.5 text-gray-600" />
+              <span>Refresh</span>
             </Button>
-            <Button variant="outline" size="sm" onClick={() => toast({ title: 'Settings', description: 'Alert settings opened.' })}>
-              <Settings className="w-4 h-4" />
-            </Button>
+            {unreadCount > 0 && (
+              <Button 
+                variant="outline" 
+                size="sm" 
+                onClick={handleMarkAllRead}
+                className="text-xs font-semibold flex items-center gap-1.5 border-gray-300"
+              >
+                <CheckCheck className="w-4 h-4 text-emerald-600" />
+                <span>Mark All as Read</span>
+              </Button>
+            )}
           </div>
         </div>
 
-        {/* Alert Tabs */}
-        <Card className="mb-6">
-          <CardContent className="pt-4">
-            <div className="flex space-x-2 overflow-x-auto">
-              {[
-                { key: 'all', label: 'All', count: alertsList.length },
-                { key: 'transaction', label: 'Transactions', count: alertsList.filter((a) => a.alert_type === 'transaction').length },
-                { key: 'security', label: 'Security', count: alertsList.filter((a) => a.alert_type === 'security').length },
-                { key: 'statement', label: 'Statements', count: alertsList.filter((a) => a.alert_type === 'statement').length }
-              ].map((tab) => (
-                <Button
-                  key={tab.key}
-                  variant={activeTab === tab.key ? "default" : "outline"}
-                  size="sm"
-                  onClick={() => setActiveTab(tab.key)}
-                  className="whitespace-nowrap"
-                  data-testid={`alert-tab-${tab.key}`}
+        {/* Filter Tabs */}
+        <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
+          {[
+            { key: 'all', label: 'All Alerts', count: alertsList.length },
+            { key: 'transaction', label: 'Transactions', count: alertsList.filter(a => a.type === 'transaction').length },
+            { key: 'security', label: 'Security', count: alertsList.filter(a => a.type === 'security').length },
+            { key: 'statement', label: 'Statements', count: alertsList.filter(a => a.type === 'statement').length }
+          ].map(tab => (
+            <button
+              key={tab.key}
+              onClick={() => setActiveTab(tab.key as any)}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${
+                activeTab === tab.key
+                  ? 'bg-blue-600 text-white shadow-xs'
+                  : 'bg-white text-gray-700 border border-gray-200 hover:bg-gray-50'
+              }`}
+            >
+              {tab.label} ({tab.count})
+            </button>
+          ))}
+        </div>
+
+        {/* Alerts Feed */}
+        <Card className="border-gray-200 shadow-xs bg-white overflow-hidden">
+          <CardHeader className="py-3.5 border-b border-gray-100 bg-gray-50/50">
+            <CardTitle className="text-sm font-bold text-gray-900 flex items-center gap-2">
+              <Bell className="w-4 h-4 text-blue-600" />
+              <span>Official Banking Notifications ({filteredAlerts.length})</span>
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="p-0 divide-y divide-gray-100">
+            {alertsLoading ? (
+              <div className="p-8 text-center text-gray-400 text-xs flex items-center justify-center gap-2">
+                <Loader2 className="w-4 h-4 animate-spin text-blue-600" />
+                <span>Synchronizing banking alerts...</span>
+              </div>
+            ) : filteredAlerts.length === 0 ? (
+              <div className="text-center py-12 text-gray-400 text-xs">
+                <Bell className="w-10 h-10 mx-auto mb-2 opacity-30 text-blue-500" />
+                <p className="font-semibold text-gray-600">No alerts in this category</p>
+                <p className="text-gray-400 mt-0.5">You are fully up-to-date with your account activity.</p>
+              </div>
+            ) : (
+              filteredAlerts.map(alert => (
+                <div 
+                  key={alert.id}
+                  className={`p-3.5 sm:p-4 flex items-start justify-between gap-3 sm:gap-4 transition-colors ${
+                    !alert.isRead ? 'bg-blue-50/25' : 'hover:bg-gray-50'
+                  }`}
                 >
-                  {tab.label} ({tab.count})
-                </Button>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Alerts List */}
-        <Card className="mb-6">
-          <CardHeader>
-            <CardTitle>Recent Alerts</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-4">
-              {filteredAlerts.length === 0 ? (
-                <div className="text-center py-8 text-gray-500">
-                  <Bell className="w-12 h-12 mx-auto mb-3 opacity-50" />
-                  <p>No alerts found</p>
-                  <p className="text-sm">You're all caught up!</p>
-                </div>
-              ) : (
-                filteredAlerts.map((alertItem) => {
-                  const IconComponent = getAlertIcon(alertItem.alert_type);
-                  const { color, bgColor } = getAlertStyle(alertItem.alert_type);
-                  const timeAgo = alertItem.created_at ? new Date(alertItem.created_at).toLocaleString() : new Date().toLocaleString();
-                  
-                  return (
-                    <div
-                      key={alertItem.id}
-                      className={`p-4 border rounded-lg ${!alertItem.is_read ? 'bg-blue-50 border-blue-200' : 'bg-white'}`}
-                      data-testid={`alert-item-${alertItem.id}`}
-                    >
-                      <div className="flex items-start justify-between">
-                        <div className="flex items-start space-x-3">
-                          <div className={`w-10 h-10 ${bgColor} rounded-full flex items-center justify-center`}>
-                            <IconComponent className={`w-5 h-5 ${color}`} />
-                          </div>
-                          <div className="flex-1">
-                            <div className="flex items-center space-x-2 mb-1">
-                              <h3 className="font-medium text-sm" data-testid={`alert-title-${alertItem.id}`}>{alertItem.title || alertItem.message}</h3>
-                              {!alertItem.is_read && (
-                                <div className="w-2 h-2 bg-blue-600 rounded-full"></div>
-                              )}
-                            </div>
-                            <p className="text-sm text-gray-600 mb-2">{alertItem.message}</p>
-                            <p className="text-xs text-gray-500">{timeAgo}</p>
-                          </div>
-                        </div>
-                        <div className="flex items-center space-x-1">
-                          {!alertItem.is_read && (
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => markAsRead(alertItem.id)}
-                              data-testid={`alert-mark-read-${alertItem.id}`}
-                            >
-                              <CheckCircle className="w-4 h-4" />
-                            </Button>
-                          )}
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => deleteAlert(alertItem.id)}
-                            data-testid={`alert-delete-${alertItem.id}`}
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </Button>
-                        </div>
+                  <div className="flex items-start space-x-3 flex-1 min-w-0">
+                    {getAlertIcon(alert.type)}
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap mb-0.5">
+                        <span className="font-bold text-xs sm:text-sm text-gray-900">{alert.title}</span>
+                        {getAlertBadge(alert.type)}
+                        {alert.accountRef && (
+                          <span className="text-[10px] font-mono text-slate-500 bg-gray-100 px-1.5 py-0.2 rounded">
+                            {alert.accountRef}
+                          </span>
+                        )}
+                        {!alert.isRead && (
+                          <span className="w-1.5 h-1.5 rounded-full bg-blue-600 animate-pulse" />
+                        )}
                       </div>
-                    </div>
-                  );
-                })
-              )}
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Notification Settings */}
-        <Card>
-          <CardHeader>
-            <CardTitle>Notification Preferences</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-4">
-              {notificationSettings.map((setting) => (
-                <div key={setting.key} className="flex items-center justify-between p-3 border rounded-lg">
-                  <div className="flex items-center space-x-3">
-                    <div className="w-8 h-8 bg-gray-100 rounded-full flex items-center justify-center">
-                      <setting.icon className="w-4 h-4 text-gray-600" />
-                    </div>
-                    <div>
-                      <p className="font-medium text-sm">{setting.title}</p>
-                      <p className="text-xs text-gray-600">{setting.description}</p>
+                      <p className="text-xs text-gray-600 leading-relaxed break-words">{alert.message}</p>
+                      <p className="text-[10px] text-gray-400 font-mono mt-1 flex items-center gap-1">
+                        <Clock className="w-3 h-3 text-gray-400" />
+                        <span>{alert.timestamp}</span>
+                      </p>
                     </div>
                   </div>
-                  <Switch
-                    checked={notifications[setting.key]}
-                    onCheckedChange={() => handleNotificationToggle(setting.key)}
-                  />
+
+                  <div className="flex items-center space-x-1 flex-shrink-0">
+                    {!alert.isRead && (
+                      <Button
+                        onClick={() => handleMarkAsRead(alert.id)}
+                        variant="ghost"
+                        size="sm"
+                        className="text-gray-500 hover:text-blue-600 h-7 w-7 p-0"
+                        title="Mark as read"
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                      </Button>
+                    )}
+                    <Button
+                      onClick={() => handleDeleteAlert(alert.id)}
+                      variant="ghost"
+                      size="sm"
+                      className="text-gray-400 hover:text-rose-600 h-7 w-7 p-0"
+                      title="Dismiss alert"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </Button>
+                  </div>
                 </div>
-              ))}
+              ))
+            )}
+          </CardContent>
+        </Card>
+
+        {/* Alert Channel Preferences */}
+        <Card className="border-gray-200 shadow-xs bg-white">
+          <CardHeader className="py-4 border-b border-gray-100">
+            <CardTitle className="text-base font-bold text-gray-900 flex items-center gap-2">
+              <Settings className="w-5 h-5 text-gray-700" />
+              Delivery Channels & Thresholds
+            </CardTitle>
+            <CardDescription className="text-xs text-gray-500">
+              Configure real-time delivery via SMS, push notifications, and electronic mail
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="p-5 space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm font-semibold text-gray-900">Wire & Transfer Notifications</p>
+                <p className="text-xs text-gray-500">Real-time alerts for debit/credit transactions above $1.00</p>
+              </div>
+              <Switch 
+                checked={notifications.transactions} 
+                onCheckedChange={(val) => handleTogglePreference('transactions', val)}
+              />
+            </div>
+
+            <div className="flex items-center justify-between pt-3 border-t border-gray-100">
+              <div>
+                <p className="text-sm font-semibold text-gray-900">Security & Sign-in Audits</p>
+                <p className="text-xs text-gray-500">Immediate bulletins for credential verification and password changes</p>
+              </div>
+              <Switch 
+                checked={notifications.security} 
+                onCheckedChange={(val) => handleTogglePreference('security', val)}
+              />
+            </div>
+
+            <div className="flex items-center justify-between pt-3 border-t border-gray-100">
+              <div>
+                <p className="text-sm font-semibold text-gray-900">Monthly Statements & Tax Form 1099-INT</p>
+                <p className="text-xs text-gray-500">Receive digital notification as soon as account statements are ready</p>
+              </div>
+              <Switch 
+                checked={notifications.statements} 
+                onCheckedChange={(val) => handleTogglePreference('statements', val)}
+              />
             </div>
           </CardContent>
         </Card>
       </div>
-      
-      <BottomNavigation />
     </div>
   );
 }

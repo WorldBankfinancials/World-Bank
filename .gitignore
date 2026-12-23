@@ -105,3 +105,4 @@ attached_assets/
 # Deployment artifacts
 world-bank-*.tar.gz
 WORLD-BANK.*
+temp_python_genai/

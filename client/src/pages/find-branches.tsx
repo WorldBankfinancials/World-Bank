@@ -61,14 +61,13 @@ export default function FindBranches() {
   };
 
   return (
-    <div className="min-h-screen bg-wb-gray">
+    <div className="min-h-screen bg-wb-gray pb-16">
       <Header user={user} />
       
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {/* Header */}
-        <div className="text-center mb-8">
-          <h1 className="text-3xl font-bold wb-dark mb-4">Find Branches & ATMs</h1>
-          <p className="text-wb-text">Locate World Bank branches and ATMs worldwide</p>
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8">
+        {/* Subtitle (Page title is in top header) */}
+        <div className="text-center mb-6">
+          <p className="text-wb-text">Locate official World Bank institutional branches, cash deposit centers, and ATMs worldwide</p>
         </div>
 
         {/* Search Section */}

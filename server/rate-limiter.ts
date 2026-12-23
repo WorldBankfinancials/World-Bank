@@ -50,6 +50,29 @@ export function createRateLimiter(options: RateLimitOptions) {
   }, 60000);
 
   return (req: Request, res: Response, next: NextFunction) => {
+    // Allow essential polling, health checks, chat, receipts, rates, branches, and avoid throttling admin operations
+    if (
+      req.path === '/api/health' ||
+      req.path.startsWith('/api/messages') ||
+      req.path.startsWith('/api/chat') ||
+      req.path.startsWith('/api/alerts') ||
+      req.path.startsWith('/api/transactions/recent') ||
+      req.path.startsWith('/api/cards') ||
+      req.path.startsWith('/api/card-transactions') ||
+      req.path.includes('/receipt') ||
+      req.path.startsWith('/api/admin') ||
+      req.path.startsWith('/api/branches') ||
+      req.path.startsWith('/api/atms') ||
+      req.path.startsWith('/api/exchange-rates') ||
+      req.path.startsWith('/api/market-rates') ||
+      req.path.startsWith('/api/rates') ||
+      req.ip === '127.0.0.1' ||
+      req.ip === '::1' ||
+      req.ip === '::ffff:127.0.0.1'
+    ) {
+      return next();
+    }
+
     const key = keyGenerator(req);
     const now = Date.now();
 
@@ -66,7 +89,6 @@ export function createRateLimiter(options: RateLimitOptions) {
 
     if (store[key].count > maxRequests) {
       const retryAfter = Math.ceil((store[key].resetTime - now) / 1000);
-      
       
       res.setHeader('Retry-After', retryAfter.toString());
       res.setHeader('X-RateLimit-Limit', maxRequests.toString());
@@ -96,10 +118,9 @@ export function createRateLimiter(options: RateLimitOptions) {
  */
 export const authRateLimiter = createRateLimiter({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  maxRequests: 5, // 5 attempts per 15 minutes
+  maxRequests: 50, // 50 attempts per 15 minutes
   message: 'Too many login attempts, please try again in 15 minutes',
   keyGenerator: (req: Request) => {
-    // Rate limit by IP + email combination
     const email = req.body?.email || '';
     return `${req.ip}_${email}`;
   }
@@ -111,10 +132,9 @@ export const authRateLimiter = createRateLimiter({
  */
 export const transactionRateLimiter = createRateLimiter({
   windowMs: 1 * 60 * 1000, // 1 minute
-  maxRequests: 10, // 10 transactions per minute
+  maxRequests: 100, // 100 transactions per minute
   message: 'Transaction limit exceeded, please wait before trying again',
   keyGenerator: (req: Request) => {
-    // Rate limit by authenticated user email
     const userEmail = (req as any).user?.email || req.ip;
     return `tx_${userEmail}`;
   }
@@ -122,11 +142,11 @@ export const transactionRateLimiter = createRateLimiter({
 
 /**
  * General API rate limiter
- * Prevents API abuse
+ * Prevents API abuse while allowing high-throughput client polling
  */
 export const generalRateLimiter = createRateLimiter({
   windowMs: 1 * 60 * 1000, // 1 minute
-  maxRequests: 100, // 100 requests per minute
+  maxRequests: 2000, // 2000 requests per minute
   message: 'Too many requests, please slow down'
 });
 
@@ -136,6 +156,6 @@ export const generalRateLimiter = createRateLimiter({
  */
 export const registrationRateLimiter = createRateLimiter({
   windowMs: 60 * 60 * 1000, // 1 hour
-  maxRequests: 3, // 3 registrations per hour per IP
+  maxRequests: 50, // 50 registrations per hour per IP
   message: 'Registration limit exceeded, please try again later'
 });

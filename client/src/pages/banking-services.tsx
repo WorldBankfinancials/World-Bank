@@ -114,17 +114,16 @@ export default function BankingServices() {
   ];
 
   return (
-    <div className="min-h-screen bg-wb-gray">
+    <div className="min-h-screen bg-wb-gray pb-16">
       <Header user={user} />
       
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8">
         {/* Hero Section */}
-        <div className="text-center mb-12">
-          <h1 className="text-4xl font-bold wb-dark mb-4">{t('banking_services')}</h1>
-          <p className="text-xl text-wb-text max-w-3xl mx-auto">
+        <div className="text-center mb-8">
+          <p className="text-lg text-wb-text max-w-3xl mx-auto">
             {t('comprehensive_solutions') || 'Comprehensive financial solutions designed for individuals and businesses operating globally'}
           </p>
-          <div className="flex justify-center mt-6">
+          <div className="flex justify-center mt-4">
             <Badge variant="outline" className="mr-2">
               <Globe className="w-4 h-4 mr-1" />
               190+ Countries
