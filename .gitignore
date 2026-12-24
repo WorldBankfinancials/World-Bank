@@ -110,3 +110,4 @@ temp_python_genai/
 *.bak
 *.local
 bun.lock
+.aistudio/
