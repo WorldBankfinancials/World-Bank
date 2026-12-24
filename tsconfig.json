@@ -18,28 +18,17 @@
     "baseUrl": ".",
     "paths": {
       "@/*":       ["./client/src/*"],
-      "@shared/*": ["./shared/*"],
-      "@src/*":    ["./src/*"]
+      "@shared/*": ["./shared/*"]
     }
   },
   "include": [
     "client/src/**/*",
     "shared/**/*",
-    "src/**/*",
     "server/**/*",
     "api/**/*"
   ],
   "exclude": [
     "node_modules",
-    "dist",
-    "server/supabase-storage.ts",
-    "server/supabase-storage-complete.ts",
-    "server/postgres-storage.ts",
-    "server/hybrid-postgres-storage.ts",
-    "server/unified-sync-storage.ts",
-    "server/objectStorage.ts",
-    "server/transfer-approval.ts",
-    "server/user-creation.ts",
-    "server/supabase-mapping.ts"
+    "dist"
   ]
 }

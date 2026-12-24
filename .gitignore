@@ -102,7 +102,11 @@ attached_assets/
 *.tar.gz
 *.tar
 
-# Deployment artifacts
+# Deployment artifacts & local scratch files
 world-bank-*.tar.gz
 WORLD-BANK.*
 temp_python_genai/
+.chat_messages.json
+*.bak
+*.local
+bun.lock

@@ -1,1 +1,0 @@
-export const EVENT_TYPES = ["account.created", "account.frozen", "transfer.initiated", "transfer.approved", "transfer.settled", "ledger.entry_posted", "card.issued", "card.frozen", "compliance.alert_generated"] as const;
