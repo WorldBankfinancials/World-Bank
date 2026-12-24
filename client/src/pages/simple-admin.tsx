@@ -8,7 +8,17 @@ import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { queryClient } from '@/lib/queryClient';
+
+const getAdminToken = () => getStorageItem('jwt_token') || (typeof window !== 'undefined' ? localStorage.getItem('token') : null) || '';
 import { 
   Shield, 
   Clock, 
@@ -115,6 +125,15 @@ export default function SimpleAdmin() {
   const [pendingRegistrations, setPendingRegistrations] = useState<PendingRegistration[]>([]);
   const [supportTickets, setSupportTickets] = useState<any[]>([]);
   const [editingCustomer, setEditingCustomer] = useState<CustomerData | null>(null);
+  const [promptModal, setPromptModal] = useState<{
+    mode: 'approve' | 'reject' | 'topup';
+    targetId: number;
+    title: string;
+    description: string;
+    label: string;
+    inputType: 'number' | 'text';
+    value: string;
+  } | null>(null);
 
   // Real-time data from API
   const [realTimeAccounts, setRealTimeAccounts] = useState<CustomerAccount[]>([]);
@@ -277,11 +296,22 @@ export default function SimpleAdmin() {
     }
   };
 
-  const handleApproveRegistration = async (registrationId: number) => {
+  const handleApproveRegistration = (registrationId: number) => {
+    setPromptModal({
+      mode: 'approve',
+      targetId: registrationId,
+      title: 'Approve Customer Registration',
+      description: 'Set the opening account balance in USD before activating this customer.',
+      label: 'Initial Balance (USD)',
+      inputType: 'number',
+      value: '5000',
+    });
+  };
+
+  const executeApproveRegistration = async (registrationId: number, initialBalance: string) => {
     try {
-      const initialBalance = prompt("Set initial account balance (USD):", "5000");
-      
-      if (!initialBalance || isNaN(parseFloat(initialBalance))) {
+      const parsedBalance = parseFloat(initialBalance);
+      if (!initialBalance || isNaN(parsedBalance) || parsedBalance < 0) {
         toast({
           title: 'Invalid Input',
           description: 'Please enter a valid initial balance',
@@ -290,33 +320,33 @@ export default function SimpleAdmin() {
         return;
       }
 
-      const token = getStorageItem('jwt_token');
+      const token = getAdminToken();
       const { authenticatedFetch } = await import('@/lib/queryClient');
       const response = await authenticatedFetch(`/api/admin/approve-registration/${registrationId}`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
+          ...(token ? { 'Authorization': `Bearer ${token}` } : {})
         },
-        body: JSON.stringify({ initialBalance: parseFloat(initialBalance) })
+        body: JSON.stringify({ initialBalance: parsedBalance })
       });
 
       if (response.ok) {
         setPendingRegistrations(prev => prev.filter(r => r.id !== registrationId));
         toast({
           title: 'Registration Approved',
-          description: `Account activated successfully with $${initialBalance} balance.`
+          description: `Account activated successfully with $${parsedBalance.toLocaleString()} balance.`
         });
         fetchPendingRegistrations();
       } else {
-        const error = await response.json();
+        const error = await response.json().catch(() => ({}));
         toast({
           title: 'Approval Failed',
           description: error.message || 'Failed to approve registration',
           variant: 'destructive'
         });
       }
-    } catch (error) {
+    } catch {
       toast({
         title: 'Error',
         description: 'Failed to approve registration. Please try again.',
@@ -325,10 +355,20 @@ export default function SimpleAdmin() {
     }
   };
 
-  const handleRejectRegistration = async (registrationId: number) => {
+  const handleRejectRegistration = (registrationId: number) => {
+    setPromptModal({
+      mode: 'reject',
+      targetId: registrationId,
+      title: 'Reject Customer Registration',
+      description: 'Provide a clear reason for declining this application.',
+      label: 'Rejection Reason',
+      inputType: 'text',
+      value: 'Incomplete documentation',
+    });
+  };
+
+  const executeRejectRegistration = async (registrationId: number, reason: string) => {
     try {
-      const reason = prompt("Rejection reason (required):", "Incomplete documentation");
-      
       if (!reason || reason.trim().length === 0) {
         toast({
           title: 'Invalid Input',
@@ -338,22 +378,22 @@ export default function SimpleAdmin() {
         return;
       }
 
-      const token = getStorageItem('jwt_token');
+      const token = getAdminToken();
       const { authenticatedFetch } = await import('@/lib/queryClient');
       const response = await authenticatedFetch(`/api/admin/reject-registration/${registrationId}`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
+          ...(token ? { 'Authorization': `Bearer ${token}` } : {})
         },
-        body: JSON.stringify({ reason })
+        body: JSON.stringify({ reason: reason.trim() })
       });
 
       if (response.ok) {
         setPendingRegistrations(prev => prev.filter(r => r.id !== registrationId));
         toast({
           title: 'Registration Rejected',
-          description: `User registration rejected. Reason: ${reason}`
+          description: `User registration rejected. Reason: ${reason.trim()}`
         });
         fetchPendingRegistrations();
       } else {
@@ -505,7 +545,7 @@ export default function SimpleAdmin() {
     if (!editingCustomer) return;
     
     try {
-      const token = getStorageItem('jwt_token');
+      const token = getAdminToken();
       const { authenticatedFetch } = await import('@/lib/queryClient');
       const response = await authenticatedFetch(`/api/admin/customers/${editingCustomer.id}`, {
         method: 'PATCH',
@@ -648,7 +688,7 @@ export default function SimpleAdmin() {
       
       const uploadCompressedImage = async (base64Image: string) => {
         try {
-          const token = getStorageItem('jwt_token');
+          const token = getAdminToken();
           const { authenticatedFetch } = await import('@/lib/queryClient');
           
           const response = await authenticatedFetch(`/api/admin/customers/${editingCustomer.id}`, {
@@ -710,7 +750,7 @@ export default function SimpleAdmin() {
 
   const handleTopUpBalance = async (customerId: number, amount: number) => {
     try {
-      const token = getStorageItem('jwt_token');
+      const token = getAdminToken();
       const { authenticatedFetch } = await import('@/lib/queryClient');
       const response = await authenticatedFetch(`/api/admin/customers/${customerId}/balance`, {
         method: 'POST',
@@ -766,7 +806,7 @@ export default function SimpleAdmin() {
     }
 
     try {
-      const token = getStorageItem('jwt_token');
+      const token = getAdminToken();
       const { authenticatedFetch } = await import('@/lib/queryClient');
       const response = await authenticatedFetch('/api/admin/create-transaction', {
         method: 'POST',
@@ -785,7 +825,7 @@ export default function SimpleAdmin() {
       });
 
       if (response.ok) {
-        const token = getStorageItem('jwt_token');
+        const token = getAdminToken();
         const { authenticatedFetch } = await import('@/lib/queryClient');
         const balanceResponse = await authenticatedFetch(`/api/admin/customers/${selectedCustomerForTransaction}/balance`, {
           method: 'POST',
@@ -857,7 +897,7 @@ export default function SimpleAdmin() {
     const accountId = accountIdMap[selectedAccountType as keyof typeof accountIdMap];
 
     try {
-      const token = getStorageItem('jwt_token');
+      const token = getAdminToken();
       const { authenticatedFetch } = await import('@/lib/queryClient');
       const response = await authenticatedFetch(`/api/admin/accounts/${accountId}/balance`, {
         method: 'POST',
@@ -1266,10 +1306,15 @@ export default function SimpleAdmin() {
                         
                         <Button 
                           onClick={() => {
-                            const amount = prompt("Enter top-up amount (USD):", "1000");
-                            if (amount && !isNaN(parseFloat(amount))) {
-                              handleTopUpBalance(customer.id, parseFloat(amount));
-                            }
+                            setPromptModal({
+                              mode: 'topup',
+                              targetId: customer.id,
+                              title: 'Top Up Customer Balance',
+                              description: 'Enter the credit amount in USD to add to this customer account.',
+                              label: 'Top-Up Amount (USD)',
+                              inputType: 'number',
+                              value: '1000',
+                            });
                           }}
                           className="bg-green-600 hover:bg-green-700" 
                           size="sm"
@@ -1756,6 +1801,54 @@ export default function SimpleAdmin() {
           </div>
         </div>
       )}
+
+      <Dialog open={promptModal !== null} onOpenChange={(open) => !open && setPromptModal(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{promptModal?.title}</DialogTitle>
+            <DialogDescription>{promptModal?.description}</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2 py-2">
+            <Label htmlFor="admin-prompt-input">{promptModal?.label}</Label>
+            <Input
+              id="admin-prompt-input"
+              type={promptModal?.inputType || 'text'}
+              value={promptModal?.value ?? ''}
+              onChange={(e) => setPromptModal((prev) => (prev ? { ...prev, value: e.target.value } : null))}
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setPromptModal(null)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={() => {
+                if (!promptModal) return;
+                const current = promptModal;
+                setPromptModal(null);
+                if (current.mode === 'approve') {
+                  void executeApproveRegistration(current.targetId, current.value);
+                } else if (current.mode === 'reject') {
+                  void executeRejectRegistration(current.targetId, current.value);
+                } else if (current.mode === 'topup') {
+                  const amount = parseFloat(current.value);
+                  if (!isNaN(amount) && amount > 0) {
+                    void handleTopUpBalance(current.targetId, amount);
+                  } else {
+                    toast({
+                      title: 'Invalid Amount',
+                      description: 'Please enter a positive USD amount.',
+                      variant: 'destructive',
+                    });
+                  }
+                }
+              }}
+            >
+              Confirm
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

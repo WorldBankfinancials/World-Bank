@@ -95,16 +95,18 @@ function RootRoute() {
   try {
     const uStr = typeof window !== 'undefined' ? localStorage.getItem('user') : null;
     if (uStr) storedUser = JSON.parse(uStr);
-  } catch (e) {}
+  } catch {
+    storedUser = null;
+  }
 
   const activeUser = user || storedUser;
 
   if (loading && !activeUser) {
     return (
-      <div className="min-h-screen bg-slate-950 flex items-center justify-center">
-        <div className="text-center">
-          <div className="w-12 h-12 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-          <p className="text-slate-400 text-xs font-mono">WORLD BANK SECURE GATEWAY</p>
+      <div className="min-h-screen bg-background text-foreground flex items-center justify-center px-6">
+        <div className="text-center space-y-3">
+          <div className="w-9 h-9 border-2 border-primary border-t-transparent rounded-full animate-spin mx-auto" />
+          <p className="text-sm font-medium text-muted-foreground">Loading your account...</p>
         </div>
       </div>
     );
@@ -131,12 +133,15 @@ function App() {
         <TooltipProvider>
           <AuthProvider>
             <LanguageProvider>
-            <div className="min-h-screen w-full overflow-x-clip bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-100">
+            <div className="min-h-screen w-full overflow-x-clip bg-background text-foreground">
               <Switch>
                 <Route path="/public" component={PublicLanding} />
                 <Route path="/home" component={PublicLanding} />
                 <Route path="/welcome" component={PublicLanding} />
                 <Route path="/" component={RootRoute} />
+                <Route path="/receipt" component={ReceiptPage} />
+                <Route path="/receipt/:id" component={ReceiptPage} />
+                <Route path="/transaction-receipt/:id" component={ReceiptPage} />
                 <Route path="/about" component={About} />
                 <Route path="/terms" component={TermsPage} />
                 <Route path="/banking-agreement" component={TermsPage} />
@@ -247,9 +252,6 @@ function App() {
                         <Route path="/tier-level" component={TierLevelPage} />
                         <Route path="/tier" component={TierLevelPage} />
                         <Route path="/tier-limits" component={TierLevelPage} />
-                        <Route path="/receipt" component={ReceiptPage} />
-                        <Route path="/receipt/:id" component={ReceiptPage} />
-                        <Route path="/transaction-receipt/:id" component={ReceiptPage} />
                         <Route path="/card-settings" component={CardSettings} />
                         <Route path="/cards/settings" component={CardSettings} />
                         <Route path="/services" component={ServicesPage} />

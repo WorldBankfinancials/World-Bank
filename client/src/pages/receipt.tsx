@@ -304,7 +304,7 @@ export default function ReceiptPage() {
             ? (userProfile?.fullName || 'World Bank Client')
             : (known?.recipientName || 'Electronic Transfer Beneficiary'),
           recipientAccount: isCreditTx
-            ? (userProfile?.accountNumber || (userProfile?.id ? `4789-5532-${String(userProfile.id).padStart(4, '0')}-7654` : '4789-5532-1098-7654'))
+            ? (userProfile?.accountNumber || '—')
             : (known?.recipientAccount || '—'),
           bankName: known?.bankName || 'World Bank Group, N.A.',
           routingNumber: '021000021',
@@ -484,7 +484,7 @@ export default function ReceiptPage() {
                 <span className="font-bold text-slate-900 text-blue-700">
                   {receiptData?.recipientAccount || receiptData?.toAccountNumber || receiptData?.beneficiary?.accountNumber || (
                     (receiptData?.type === 'credit' || receiptData?.type === 'deposit')
-                      ? (userProfile?.accountNumber || (userProfile?.id ? `4789-5532-${String(userProfile.id).padStart(4, '0')}-7654` : '4789-5532-1098-7654'))
+                      ? (userProfile?.accountNumber || '—')
                       : '—'
                   )}
                 </span>

@@ -132,7 +132,7 @@ export default function AccountDetailsPage() {
     : (userProfile?.balance !== undefined && userProfile?.balance !== null)
     ? parseFloat(String(userProfile.balance))
     : (checkingAcc ? parseFloat(String(checkingAcc.balance || '0')) : 0);
-  const checkingNumber = latestUserData?.accountNumber || userProfile?.accountNumber || checkingAcc?.accountNumber || (userProfile?.id ? `4789-5532-${String(userProfile.id).padStart(4, '0')}-7654` : '—');
+  const checkingNumber = latestUserData?.accountNumber || userProfile?.accountNumber || checkingAcc?.accountNumber || '—';
 
   const accountsData: Record<AccountTypeKey, AccountMeta> = useMemo(() => ({
     checking: {

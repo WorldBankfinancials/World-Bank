@@ -20,6 +20,16 @@ import {
 } from 'lucide-react';
 import { Link } from 'wouter';
 import AdminNavHeader from '@/components/AdminNavHeader';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 
 interface Transaction {
   id: string | number;
@@ -43,6 +53,7 @@ export default function AdminTransactionDashboard() {
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'completed' | 'failed'>('all');
   const [actionLoadingId, setActionLoadingId] = useState<string | number | null>(null);
+  const [pendingRejectId, setPendingRejectId] = useState<string | number | null>(null);
 
   const { data: transactions = [], isLoading } = useQuery<Transaction[]>({
     queryKey: ['/api/admin/transactions'],
@@ -128,10 +139,15 @@ export default function AdminTransactionDashboard() {
   };
 
   const handleReject = (id: string | number) => {
-    if (confirm(`Are you sure you want to reject transaction #${id} and reverse funds back to the customer?`)) {
-      setActionLoadingId(id);
-      rejectMutation.mutate({ id });
-    }
+    setPendingRejectId(id);
+  };
+
+  const confirmReject = () => {
+    if (pendingRejectId === null) return;
+    const id = pendingRejectId;
+    setPendingRejectId(null);
+    setActionLoadingId(id);
+    rejectMutation.mutate({ id });
   };
 
   const handleRefresh = async () => {
@@ -450,6 +466,23 @@ export default function AdminTransactionDashboard() {
           </CardContent>
         </Card>
       </div>
+
+      <AlertDialog open={pendingRejectId !== null} onOpenChange={(open) => !open && setPendingRejectId(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Reject transaction #{pendingRejectId}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This will mark the transfer as rejected and reverse the funds back to the customer account.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={confirmReject} className="bg-rose-600 hover:bg-rose-700 text-white">
+              Reject &amp; Reverse
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

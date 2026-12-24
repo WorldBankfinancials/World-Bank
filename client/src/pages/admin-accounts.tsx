@@ -10,6 +10,16 @@ import { Plus, Edit, Trash2, ArrowLeft } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { useLanguage } from '@/contexts/LanguageContext';
 import AdminNavHeader from '@/components/AdminNavHeader';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 
 interface Account {
   id: number;
@@ -41,6 +51,7 @@ export default function AdminAccountManagement({ onBack }: AccountManagementProp
 
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [editingAccount, setEditingAccount] = useState<Account | null>(null);
+  const [pendingDeleteAccountId, setPendingDeleteAccountId] = useState<number | null>(null);
   const [formData, setFormData] = useState({
     userId: '' as string | number,
     accountType: 'checking' as 'checking' | 'savings' | 'investment',
@@ -130,8 +141,14 @@ export default function AdminAccountManagement({ onBack }: AccountManagementProp
     }
   };
 
-  const handleDeleteAccount = async (accountId: number) => {
-    if (!confirm('Are you sure you want to delete this account?')) return;
+  const handleDeleteAccount = (accountId: number) => {
+    setPendingDeleteAccountId(accountId);
+  };
+
+  const confirmDeleteAccount = async () => {
+    if (pendingDeleteAccountId === null) return;
+    const accountId = pendingDeleteAccountId;
+    setPendingDeleteAccountId(null);
 
     try {
       const { authenticatedFetch } = await import('@/lib/queryClient');
@@ -148,7 +165,7 @@ export default function AdminAccountManagement({ onBack }: AccountManagementProp
       } else {
         throw new Error('Failed to delete account');
       }
-    } catch (error) {
+    } catch {
       toast({
         title: 'Deletion Failed',
         description: 'Failed to delete account. Please try again.',
@@ -348,6 +365,23 @@ export default function AdminAccountManagement({ onBack }: AccountManagementProp
           </Card>
         </div>
       )}
+
+      <AlertDialog open={pendingDeleteAccountId !== null} onOpenChange={(open) => !open && setPendingDeleteAccountId(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete account?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This permanently removes the selected bank account record. This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={confirmDeleteAccount} className="bg-rose-600 hover:bg-rose-700 text-white">
+              Delete Account
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       </div>
     </div>
   );

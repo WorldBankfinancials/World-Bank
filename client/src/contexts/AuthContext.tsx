@@ -48,21 +48,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   const checkIsAdmin = (u?: any, p?: any) => {
-    const email = (u?.email || p?.email || '').toLowerCase().trim();
-    return (
-      email === 'viv58490@gmail.com' ||
-      email === 'admin@worldbank.com' ||
-      email === 'jeremiahvictor516@gmail.com' ||
-      email.startsWith('admin@') ||
-      email === 'admin' ||
-      email === 'viv' ||
-      email.startsWith('viv58490') ||
-      email === 'vivian' ||
-      email === 'viv_admin' ||
-      email === 'admin_worldbank' ||
-      u?.role === 'admin' ||
-      p?.role === 'admin'
-    );
+    return u?.role === 'admin' || p?.role === 'admin';
   };
 
   const setSession = (token: string, authUser: User, profile?: any, refreshToken?: string) => {
@@ -103,7 +89,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           if (storedProfile) {
             try { 
               parsedProfile = JSON.parse(storedProfile); 
-            } catch (e) {}
+            } catch {
+              localStorage.removeItem('userProfile');
+            }
           }
           const isAdmin = checkIsAdmin(parsedUser, parsedProfile);
           if (isAdmin) {

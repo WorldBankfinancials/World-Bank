@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import type { User } from '@shared/schema';
 import { generateAccountNumber, generateTransferPin, generateTransactionId, generateReferenceNumber } from './crypto-utils';
 import { validateId, validateAmount } from './validators';
@@ -172,10 +173,10 @@ export async function registerFixedRoutes(app: Express): Promise<Server> {
         return res.status(201).json({ success: true, message: 'Registration successful. You may now log in to your account.', user: { email: newUser.email, firstName: newUser.firstName, lastName: newUser.lastName } });
       } catch (dbError: unknown) {
         if (supabaseUserId) await supabaseAdmin.auth.admin.deleteUser(supabaseUserId).catch(() => {});
-        return res.status(500).json({ error: 'Database error during registration', details: (dbError as any)?.message });
+        return res.status(500).json({ error: 'Database error during registration'});
       }
     } catch (error: unknown) {
-      return res.status(500).json({ error: 'Registration failed', details: (error as Error)?.message || 'Unknown error' });
+      return res.status(500).json({ error: 'Registration failed'});
     }
   });
 
@@ -210,10 +211,10 @@ export async function registerFixedRoutes(app: Express): Promise<Server> {
       const user = users.users.find((u: any) => u.email === email);
       if (!user) return res.status(404).json({ error: 'User not found in authentication system' });
       const { error: updateError } = await supabaseAdmin.auth.admin.updateUserById(user.id, { password: newPassword });
-      if (updateError) return res.status(500).json({ error: 'Failed to update password', details: updateError.message });
+      if (updateError) return res.status(500).json({ error: 'Failed to update password'});
       return res.json({ success: true, message: 'Password updated successfully', email });
     } catch (error: any) {
-      return res.status(500).json({ error: 'Password reset failed', details: error.message || 'Unknown error' });
+      return res.status(500).json({ error: 'Password reset failed'});
     }
   });
 
@@ -239,15 +240,19 @@ export async function registerFixedRoutes(app: Express): Promise<Server> {
       await storage.createAccount({ userId: newUser.id, accountNumber: `${generateAccountNumber()}`, accountType: 'checking', balance: '0.00', currency: 'USD', status: 'pending' });
       return res.status(201).json({ success: true, message: 'User profile created successfully', user: { id: newUser.id, email: newUser.email, firstName: newUser.firstName, lastName: newUser.lastName, role: newUser.role } });
     } catch (error: any) {
-      return res.status(500).json({ error: 'Failed to create user profile', details: error.message || 'Unknown error' });
+      return res.status(500).json({ error: 'Failed to create user profile'});
     }
   });
 
 function normalizeAccountNumber(acc: string | null | undefined): string {
-  if (!acc) {
-    return '4789-5532-1098-7654';
-  }
+  if (!acc) return '';
   return String(acc).trim();
+}
+
+function sanitizeUser<T extends Record<string, any>>(user: T): Omit<T, 'password' | 'transferPin' | 'transfer_pin'> {
+  if (!user || typeof user !== 'object') return user;
+  const { password: _pw, transferPin: _tp, transfer_pin: _tp2, ...safe } = user as any;
+  return safe;
 }
 
   app.get('/api/user', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
@@ -267,7 +272,7 @@ function normalizeAccountNumber(acc: string | null | undefined): string {
       };
       return res.json(normalizedUser);
     } catch (error: any) {
-      return res.status(500).json({ error: 'Failed to get user', details: error.message });
+      return res.status(500).json({ error: 'Failed to get user'});
     }
   });
 
@@ -279,10 +284,10 @@ function normalizeAccountNumber(acc: string | null | undefined): string {
       const accounts = await storage.getUserAccounts(user.id);
       const cards = await storage.getUserCards(user.id);
       const primaryAccount = accounts.find(a => (a.accountType || (a as any).type) === 'checking') || accounts[0];
-      const actualAccNum = user.accountNumber || primaryAccount?.accountNumber || '4789-5532-1098-7654';
+      const actualAccNum = normalizeAccountNumber(user.accountNumber || primaryAccount?.accountNumber);
       const actualAccId = primaryAccount?.id ? `ACC-${primaryAccount.id}` : `ACC-${user.id}`;
       const normalizedUser = {
-        ...user,
+        ...sanitizeUser(user),
         accountId: actualAccId,
         accountNumber: actualAccNum,
         fullName: user.fullName || `${user.firstName || ''} ${user.lastName || ''}`.trim() || user.email || 'World Bank Client',
@@ -291,18 +296,23 @@ function normalizeAccountNumber(acc: string | null | undefined): string {
       };
       return res.json(normalizedUser);
     } catch (error: any) {
-      return res.status(500).json({ error: 'Failed to get profile', details: error.message });
+      console.error('[api/user] profile error:', error?.message || error);
+      return res.status(500).json({ error: 'Failed to get profile' });
     }
   });
 
   app.get('/api/users/:id', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
     try {
       const userId = validateId(req.params.id);
+      const isSelf = String(req.user!.id) === String(userId);
+      if (!isSelf && req.user!.role !== 'admin') {
+        return res.status(403).json({ error: 'Access denied' });
+      }
       const user = await storage.getUser(userId);
       if (!user) return res.status(404).json({ message: 'User not found' });
       return res.json({
-        ...user,
-        accountId: 'ACC-4789-7654',
+        ...sanitizeUser(user),
+        accountId: `ACC-${user.id}`,
         accountNumber: normalizeAccountNumber(user.accountNumber)
       });
     } catch (error: unknown) {
@@ -315,8 +325,8 @@ function normalizeAccountNumber(acc: string | null | undefined): string {
       const user = await (storage).getUserByEmail(req.user!.email);
       if (!user) return res.status(404).json({ message: 'User not found' });
       return res.json({
-        ...user,
-        accountId: 'ACC-4789-7654',
+        ...sanitizeUser(user),
+        accountId: `ACC-${user.id}`,
         accountNumber: normalizeAccountNumber(user.accountNumber)
       });
     } catch (error: any) {
@@ -329,8 +339,8 @@ function normalizeAccountNumber(acc: string | null | undefined): string {
       const user = await (storage).getUserByEmail(req.user!.email);
       if (!user) return res.status(404).json({ message: 'User not found' });
       return res.json({
-        ...user,
-        accountId: 'ACC-4789-7654',
+        ...sanitizeUser(user),
+        accountId: `ACC-${user.id}`,
         accountNumber: normalizeAccountNumber(user.accountNumber)
       });
     } catch (error: any) {
@@ -372,7 +382,7 @@ function normalizeAccountNumber(acc: string | null | undefined): string {
       if (!user) return res.status(404).json({ error: 'User not found' });
       return res.json({ success: true, message: 'Profile photo updated successfully', user });
     } catch (error: any) {
-      return res.status(500).json({ error: 'Failed to upload avatar', details: error.message || 'Unknown error' });
+      return res.status(500).json({ error: 'Failed to upload avatar'});
     }
   });
 
@@ -658,7 +668,7 @@ function normalizeAccountNumber(acc: string | null | undefined): string {
       if (admin) await storage.createAdminAction({ adminId: admin.id, action: 'update_customer', targetType: 'user', targetId: customerId, details: { customerId, updates } });
       return res.json({ success: true, user: updatedUser, ...updatedUser, message: 'Customer updated successfully' });
     } catch (error: any) {
-      return res.status(500).json({ error: 'Failed to update customer', details: error?.message });
+      return res.status(500).json({ error: 'Failed to update customer'});
     }
   });
 
@@ -693,7 +703,7 @@ function normalizeAccountNumber(acc: string | null | undefined): string {
       if (error) throw new Error(error.message);
       return res.json({ success: true, transaction: data, message: 'Transaction updated' });
     } catch (error: any) {
-      return res.status(500).json({ error: error?.message || 'Failed to update transaction' });
+      return res.status(500).json({ error: 'Failed to update transaction' });
     }
   });
 
@@ -716,7 +726,7 @@ function normalizeAccountNumber(acc: string | null | undefined): string {
       return res.json({ success: true, message: `Transaction #${rawTxId} deleted successfully from records` });
     } catch (error: any) {
       console.error('Error deleting transaction:', error);
-      return res.status(500).json({ error: error?.message || 'Failed to delete transaction' });
+      return res.status(500).json({ error: 'Failed to delete transaction' });
     }
   });
 
@@ -753,7 +763,7 @@ function normalizeAccountNumber(acc: string | null | undefined): string {
       return res.json({ success: true, message: `All transaction records purged for customer ${user.fullName} (${user.email})` });
     } catch (error: any) {
       console.error('Error purging customer transactions:', error);
-      return res.status(500).json({ error: error?.message || 'Failed to purge customer transactions' });
+      return res.status(500).json({ error: 'Failed to purge customer transactions' });
     }
   });
 
@@ -861,7 +871,7 @@ function normalizeAccountNumber(acc: string | null | undefined): string {
       });
     } catch (error: any) {
       console.error('Error creating customer history:', error);
-      return res.status(500).json({ error: error?.message || 'Failed to create customer history' });
+      return res.status(500).json({ error: 'Failed to create customer history' });
     }
   });
 
@@ -902,7 +912,7 @@ function normalizeAccountNumber(acc: string | null | undefined): string {
       return res.json({ success: true, transaction: data, message: 'Transaction record rewritten successfully' });
     } catch (error: any) {
       console.error('Error rewriting transaction:', error);
-      return res.status(500).json({ error: error?.message || 'Failed to rewrite transaction' });
+      return res.status(500).json({ error: 'Failed to rewrite transaction' });
     }
   });
 
@@ -993,7 +1003,7 @@ function normalizeAccountNumber(acc: string | null | undefined): string {
       });
     } catch (error: any) {
       console.error('Fund management execution error:', error);
-      return res.status(500).json({ error: error?.message || 'Failed to execute fund adjustment' });
+      return res.status(500).json({ error: 'Failed to execute fund adjustment' });
     }
   });
 
@@ -1437,7 +1447,7 @@ function normalizeAccountNumber(acc: string | null | undefined): string {
       return res.json({ success: true, customer: data || { id: rawCustomerId, ...updates }, message: 'Customer profile rewritten successfully' });
     } catch (error: any) {
       console.error('Error updating customer full profile:', error);
-      return res.status(500).json({ error: error?.message || 'Failed to update customer profile' });
+      return res.status(500).json({ error: 'Failed to update customer profile' });
     }
   });
 
@@ -1475,7 +1485,7 @@ function normalizeAccountNumber(acc: string | null | undefined): string {
       return res.json({ success: true, message: 'Customer transfer PIN updated and encrypted with bcrypt successfully' });
     } catch (error: any) {
       console.error('Error setting customer PIN:', error);
-      return res.status(500).json({ error: error?.message || 'Failed to set customer PIN' });
+      return res.status(500).json({ error: 'Failed to set customer PIN' });
     }
   });
 
@@ -1521,70 +1531,50 @@ function normalizeAccountNumber(acc: string | null | undefined): string {
         checkedAt: new Date().toISOString()
       });
     } catch (error: any) {
-      return res.status(500).json({ connected: false, error: error?.message || 'Failed to check Supabase status' });
+      return res.status(500).json({ connected: false, error: 'Failed to check Supabase status' });
     }
   });
 
-  const handlePinVerification = async (req: Request, res: Response) => {
+  const handlePinVerification = async (req: AuthenticatedRequest, res: Response) => {
     try {
-      const body = req.body as { email?: string; username?: string; pin: string };
-      const authHeader = req.headers.authorization;
-      let emailFromToken = '';
-      if (authHeader?.startsWith('Bearer ')) {
-        const token = authHeader.slice(7).trim();
-        if (token.includes('.')) {
-          try {
-            const payload = JSON.parse(Buffer.from(token.split('.')[1], 'base64').toString('utf-8'));
-            emailFromToken = payload.email || '';
-          } catch {}
-        }
+      const body = req.body as { pin?: string };
+      const email = req.user?.email;
+      if (!email) {
+        return res.status(401).json({ message: 'Authentication required', verified: false });
       }
-
-      const identifier = body.email || body.username || emailFromToken || (req as any).user?.email || 'viv58490@gmail.com';
-      const enteredPin = String(body.pin || '').trim();
-      
-      if (!enteredPin || enteredPin.length !== 4) {
+      const enteredPin = String(body?.pin || '').trim();
+      if (!/^\d{4}$/.test(enteredPin)) {
         return res.status(400).json({ message: '4-digit authorization PIN required', verified: false });
       }
-
-      let user: any = null;
-      if (identifier) {
-        try {
-          user = await storage.getUserByEmail(identifier);
-        } catch {
-          user = null;
-        }
-      }
-
-      let pinMatch = false;
+      const user = await storage.getUserByEmail(email).catch(() => null);
       const storedPin = user?.transferPin ? String(user.transferPin).trim() : '';
-
-      if (storedPin) {
-        if (storedPin.startsWith('$2')) {
-          try {
-            pinMatch = await bcrypt.compare(enteredPin, storedPin);
-          } catch {
-            pinMatch = false;
-          }
-        } else {
-          pinMatch = (storedPin === enteredPin);
+      if (!storedPin) {
+        return res.status(400).json({ message: 'Transaction PIN is not configured for this account. Please set one in PIN Settings.', verified: false });
+      }
+      let pinMatch = false;
+      if (storedPin.startsWith('$2')) {
+        try {
+          pinMatch = await bcrypt.compare(enteredPin, storedPin);
+        } catch {
+          pinMatch = false;
         }
       } else {
-        // Default initial registered PIN
-        pinMatch = (enteredPin === '1234' || enteredPin === '0192');
+        const a = Buffer.from(storedPin);
+        const b = Buffer.from(enteredPin);
+        pinMatch = a.length === b.length && crypto.timingSafeEqual(a, b);
       }
-
       if (!pinMatch) {
         return res.status(401).json({ message: 'Invalid transaction authorization PIN.', verified: false });
       }
       return res.json({ success: true, verified: true });
     } catch (error: any) {
+      console.error('[verify-pin] error:', error?.message || error);
       return res.status(500).json({ message: 'PIN verification error', verified: false });
     }
   };
 
-  app.post('/api/verify-pin', handlePinVerification);
-  app.post('/api/verify-transaction-pin', handlePinVerification);
+  app.post('/api/verify-pin', requireAuth, handlePinVerification);
+  app.post('/api/verify-transaction-pin', requireAuth, handlePinVerification);
 
   const fetchAllUserTransactions = async (email: string) => {
     const stored = transactionStore.getTransactions(email);
@@ -1662,11 +1652,15 @@ function normalizeAccountNumber(acc: string | null | undefined): string {
     }
   });
 
-  app.get('/api/transactions/:id', async (req: Request, res: Response) => {
+  app.get('/api/transactions/:id', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
     try {
       const receipt = await generateReceiptPayload(req.params.id);
+      if (!receipt) {
+        return res.status(404).json({ error: 'Transaction not found' });
+      }
       return res.json(receipt);
     } catch (error: any) {
+      console.error('[api/transactions/:id] error:', error?.message || error);
       return res.status(500).json({ error: 'Failed to retrieve transaction' });
     }
   });
@@ -1901,7 +1895,7 @@ function normalizeAccountNumber(acc: string | null | undefined): string {
       const supabaseUser = users.users.find((u: any) => u.email === req.user!.email);
       if (!supabaseUser) return res.status(404).json({ error: 'User not found in authentication system' });
       const { error: updateError } = await supabaseAdmin.auth.admin.updateUserById(supabaseUser.id, { password: newPassword });
-      if (updateError) return res.status(500).json({ error: 'Failed to update password', details: updateError.message });
+      if (updateError) return res.status(500).json({ error: 'Failed to update password'});
 
       // Security notification & audit alert
       if (req.user?.id) {
@@ -1917,7 +1911,7 @@ function normalizeAccountNumber(acc: string | null | undefined): string {
 
       return res.json({ success: true, message: 'Password updated successfully' });
     } catch (error: any) {
-      return res.status(500).json({ error: 'Password change failed', details: error.message });
+      return res.status(500).json({ error: 'Password change failed'});
     }
   });
 
@@ -2383,7 +2377,7 @@ function normalizeAccountNumber(acc: string | null | undefined): string {
 
       return res.json({ success: true, message: savedMsg });
     } catch (error: any) {
-      return res.status(500).json({ error: 'Failed to save message', details: error?.message || 'Unknown error' });
+      return res.status(500).json({ error: 'Failed to save message'});
     }
   });
 
@@ -2618,7 +2612,7 @@ function normalizeAccountNumber(acc: string | null | undefined): string {
       return res.json(sessions);
     } catch (error: any) {
       console.error('Chat sessions error:', error);
-      return res.status(500).json({ error: 'Failed to fetch chat sessions', details: error?.message });
+      return res.status(500).json({ error: 'Failed to fetch chat sessions'});
     }
   });
 
@@ -2878,7 +2872,7 @@ function normalizeAccountNumber(acc: string | null | undefined): string {
       }));
       return res.json(formattedTransfers);
     } catch (error: any) {
-      return res.status(500).json({ message: 'Failed to fetch pending transfers', error: error?.message || 'Unknown error' });
+      return res.status(500).json({ message: 'Failed to fetch pending transfers', error: 'Unknown error' });
     }
   });
 
@@ -2905,7 +2899,7 @@ function normalizeAccountNumber(acc: string | null | undefined): string {
 
       return res.json({ success: true, message: 'Transfer approved and settled successfully', transaction: updated || tx });
     } catch (error: any) {
-      return res.status(500).json({ error: 'Failed to approve transfer', details: error?.message });
+      return res.status(500).json({ error: 'Failed to approve transfer'});
     }
   });
 
@@ -2941,7 +2935,7 @@ function normalizeAccountNumber(acc: string | null | undefined): string {
 
       return res.json({ success: true, message: 'Transfer rejected and funds restored', transaction: updated || tx });
     } catch (error: any) {
-      return res.status(500).json({ error: 'Failed to reject transfer', details: error?.message });
+      return res.status(500).json({ error: 'Failed to reject transfer'});
     }
   });
 
@@ -3033,7 +3027,7 @@ function normalizeAccountNumber(acc: string | null | undefined): string {
 
       return res.json({ success: true, message: 'Profile photo updated successfully', user: updated });
     } catch (error: any) {
-      return res.status(500).json({ error: 'Failed to update profile photo', details: error?.message });
+      return res.status(500).json({ error: 'Failed to update profile photo'});
     }
   });
 
@@ -3134,7 +3128,7 @@ function normalizeAccountNumber(acc: string | null | undefined): string {
       }));
       return res.json(formattedTickets);
     } catch (error: any) {
-      return res.status(500).json({ message: 'Failed to fetch support tickets', error: error?.message || 'Unknown error' });
+      return res.status(500).json({ message: 'Failed to fetch support tickets', error: 'Unknown error' });
     }
   });
 
@@ -3177,7 +3171,7 @@ function normalizeAccountNumber(acc: string | null | undefined): string {
       if (admin) await storage.createAdminAction({ adminId: admin.id, action: 'update_customer', targetType: 'user', targetId: id, details: updates });
       return res.json({ success: true, user: updatedUser, ...updatedUser });
     } catch (error: any) {
-      return res.status(500).json({ error: 'Failed to update customer', details: error?.message });
+      return res.status(500).json({ error: 'Failed to update customer'});
     }
   });
 
@@ -3491,7 +3485,7 @@ function normalizeAccountNumber(acc: string | null | undefined): string {
         throw dbError;
       }
     } catch (error: any) {
-      return res.status(500).json({ error: 'Admin user creation failed', details: error?.message || 'Unknown error' });
+      return res.status(500).json({ error: 'Admin user creation failed'});
     }
   });
 
@@ -3713,7 +3707,7 @@ function normalizeAccountNumber(acc: string | null | undefined): string {
 
       return res.json({ token: accessToken, refreshToken: data.session?.refresh_token, user: fullProfile });
     } catch (error: any) {
-      return res.status(500).json({ error: 'Login failed', details: error?.message || 'Unknown error' });
+      return res.status(500).json({ error: 'Login failed'});
     }
   });
 
@@ -3724,10 +3718,10 @@ function normalizeAccountNumber(acc: string | null | undefined): string {
   app.get('/api/admin/list-users', requireAdmin, async (req: AuthenticatedRequest, res: Response) => {
     try {
       const { data, error } = await supabase.auth.admin.listUsers();
-      if (error) return res.status(500).json({ error: 'Failed to list users', details: error?.message || 'Unknown error' });
+      if (error) return res.status(500).json({ error: 'Failed to list users'});
       return res.json({ total: data.users.length, users: data.users.map((u: any) => ({ id: u.id, email: u.email, role: u.app_metadata?.role || 'customer', verified: u.email_confirmed_at ? 'yes' : 'no' })) });
     } catch (error: any) {
-      return res.status(500).json({ error: 'Failed to list users', details: error?.message || 'Unknown error' });
+      return res.status(500).json({ error: 'Failed to list users'});
     }
   });
 
@@ -3841,7 +3835,7 @@ function normalizeAccountNumber(acc: string | null | undefined): string {
         stepUpRequired: true
       });
     } catch (error: any) {
-      return res.status(500).json({ error: 'Admin login failed', details: error?.message });
+      return res.status(500).json({ error: 'Admin login failed'});
     }
   });
 
@@ -3898,12 +3892,12 @@ function normalizeAccountNumber(acc: string | null | undefined): string {
         supabaseUserId = found.id;
       }
       const { error: supabaseError } = await supabaseAdmin.auth.admin.updateUserById(supabaseUserId, { app_metadata: { role } });
-      if (supabaseError) return res.status(500).json({ error: 'Failed to update Supabase role', details: supabaseError.message });
+      if (supabaseError) return res.status(500).json({ error: 'Failed to update Supabase role'});
       const targetUser = email ? await storage.getUserByEmail(email) : await storage.getUser(supabaseUserId);
       if (targetUser) await storage.updateUser(targetUser.id, { role });
       return res.json({ success: true, message: `User role updated to ${role}` });
     } catch (error: any) {
-      return res.status(500).json({ error: 'Failed to set user role', details: error.message });
+      return res.status(500).json({ error: 'Failed to set user role'});
     }
   });
 
@@ -3917,10 +3911,10 @@ function normalizeAccountNumber(acc: string | null | undefined): string {
       const userToUpdate = users.users.find((u: any) => u.email === email);
       if (!userToUpdate) return res.status(404).json({ error: 'User not found in Supabase Auth' });
       const { error: updateError } = await supabaseAdmin.auth.admin.updateUserById(userToUpdate.id, { password: newPassword });
-      if (updateError) return res.status(500).json({ error: 'Failed to reset password', details: updateError.message });
+      if (updateError) return res.status(500).json({ error: 'Failed to reset password'});
       return res.json({ success: true, message: `Password reset successfully for ${email}. You can now login with the new password.`, email });
     } catch (error: any) {
-      return res.status(500).json({ error: 'Failed to reset password', details: error?.message || 'Unknown error' });
+      return res.status(500).json({ error: 'Failed to reset password'});
     }
   });
 
@@ -3933,7 +3927,7 @@ function normalizeAccountNumber(acc: string | null | undefined): string {
       if (!updatedUser) return res.status(404).json({ error: 'User not found' });
       return res.json({ success: true, message: 'Profile photo updated successfully', user: updatedUser });
     } catch (error: any) {
-      return res.status(500).json({ error: 'Failed to upload profile photo', details: error?.message || 'Unknown error' });
+      return res.status(500).json({ error: 'Failed to upload profile photo'});
     }
   });
 
@@ -3950,7 +3944,7 @@ function normalizeAccountNumber(acc: string | null | undefined): string {
       if (deleteAuthError) return res.status(500).json({ error: 'Failed to delete from authentication system' });
       return res.json({ success: true, message: `User ${email} deleted successfully from Supabase Auth`, deleted_email: email });
     } catch (error: any) {
-      return res.status(500).json({ error: 'Failed to delete user', details: error?.message || 'Unknown error' });
+      return res.status(500).json({ error: 'Failed to delete user'});
     }
   });
 
@@ -3974,7 +3968,7 @@ function normalizeAccountNumber(acc: string | null | undefined): string {
       await storage.updateTransactionStatus(String(txnId), 'reversed', String(req.user?.id || 'admin'), req.body.reason);
       return res.json({ success: true, message: 'Transaction reversed successfully', reversalTransactionId: reversalTxn.id, amountRefunded: transaction.amount });
     } catch (error: any) {
-      return res.status(500).json({ error: 'Failed to reverse transaction', details: error?.message || 'Unknown error' });
+      return res.status(500).json({ error: 'Failed to reverse transaction'});
     }
   });
 
@@ -4053,7 +4047,7 @@ function normalizeAccountNumber(acc: string | null | undefined): string {
         newBalance: updatedUser?.balance || parsedAmount 
       });
     } catch (error: any) { 
-      return res.status(500).json({ error: error?.message || 'Failed to add funds' }); 
+      return res.status(500).json({ error: 'Failed to add funds' }); 
     }
   });
 
@@ -4206,7 +4200,7 @@ function normalizeAccountNumber(acc: string | null | undefined): string {
       const response: any = { id: transfer.id || Date.now(), transactionId: transfer.referenceNumber || '', status: 'processing' };
       if (idempotencyKey) intlTransferIdempotencyCache.set(idempotencyKey, { response, timestamp: Date.now() });
       return res.json(response);
-    } catch (error: any) { return res.status(500).json({ error: error?.message || 'Failed to create international transfer' }); }
+    } catch (error: any) { return res.status(500).json({ error: 'Failed to create international transfer' }); }
   });
 
   await registerLiveChatRoutes(app);
@@ -4302,7 +4296,7 @@ export async function registerLiveChatRoutes(app: Express) {
       return res.json({ success: true, message: savedMsg });
     } catch (error: any) { 
       console.error('Error sending chat message:', error);
-      return res.status(500).json({ error: 'Failed to send message', details: error?.message || 'Unknown' }); 
+      return res.status(500).json({ error: 'Failed to send message'}); 
     }
   });
 
@@ -4312,6 +4306,6 @@ export async function registerLiveChatRoutes(app: Express) {
       const channel = supabase.channel(`notifications:${userId}`);
       channel.send({ type: 'broadcast', event: type, payload: { message, timestamp: new Date() } });
       return res.json({ success: true });
-    } catch (error: any) { return res.status(500).json({ error: error?.message || 'Unknown error' }); }
+    } catch (error: any) { return res.status(500).json({ error: 'Unknown error' }); }
   });
 }

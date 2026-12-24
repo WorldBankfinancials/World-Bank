@@ -1,6 +1,7 @@
 import type { Request, Response, NextFunction, RequestHandler } from 'express';
 import { createClient } from '@supabase/supabase-js';
 import { storage } from './storage-factory';
+import { supabase as sharedSupabase } from './supabase-public-storage';
 
 export type AuthenticatedRequest = Request;
 
@@ -16,56 +17,63 @@ declare global {
   }
 }
 
-let _adminClient: any = null;
-function getAdminClient() {
-  if (!_adminClient) {
+let _authClient: ReturnType<typeof createClient> | null = null;
+function getAuthClient() {
+  if (!_authClient) {
     const url = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '';
-    const key = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
-    if (!url || !key) throw new Error('Missing VITE_SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY');
-    _adminClient = createClient(url, key, {
-      auth: { autoRefreshToken: false, persistSession: false },
-    });
+    const key =
+      process.env.SUPABASE_SERVICE_ROLE_KEY ||
+      process.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
+      process.env.VITE_SUPABASE_ANON_KEY ||
+      process.env.SUPABASE_ANON_KEY ||
+      '';
+    if (url && key) {
+      _authClient = createClient(url, key, {
+        auth: { autoRefreshToken: false, persistSession: false },
+      });
+    } else {
+      _authClient = sharedSupabase as ReturnType<typeof createClient>;
+    }
   }
-  return _adminClient;
+  return _authClient;
 }
 
-async function verifyToken(token: string): Promise<{ userId: string; email: string } | null> {
+function getConfiguredAdminEmails(): Set<string> {
+  const raw = process.env.ADMIN_EMAILS || '';
+  return new Set(
+    raw
+      .split(',')
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean)
+  );
+}
+
+interface VerifiedSession {
+  userId: string;
+  email: string;
+  appRole?: string;
+}
+
+async function verifyToken(token: string): Promise<VerifiedSession | null> {
   try {
-    if (!token) return null;
+    if (!token || token.length < 16) return null;
 
-    // Fast path: decode JWT payload directly
-    if (token.includes('.')) {
-      const parts = token.split('.');
-      if (parts.length === 3) {
-        try {
-          const payload = JSON.parse(Buffer.from(parts[1], 'base64').toString('utf-8'));
-          const email = (payload.email || payload.user_metadata?.email || '').toLowerCase();
-          const userId = payload.sub || payload.userId || '';
-          
-          // Check expiration
-          if (payload.exp && Date.now() >= payload.exp * 1000) {
-            return null; // Token expired
-          }
-          if (email) {
-            return { userId: String(userId || '1'), email };
-          }
-        } catch {}
-      }
-    }
-
-    // Verify token with Supabase API with timeout
-    const authCheckPromise = getAdminClient().auth.getUser(token);
+    // Cryptographically verify the JWT with Supabase Auth server-side (never decode unsigned payloads)
+    const authCheckPromise = getAuthClient().auth.getUser(token);
     const timeoutPromise = new Promise<{ data: null; error: Error }>((_, reject) =>
-      setTimeout(() => reject(new Error('Auth verification timeout')), 2500)
+      setTimeout(() => reject(new Error('Auth verification timeout')), 4000)
     );
 
-    const result = await Promise.race([authCheckPromise, timeoutPromise]) as any;
-    if (result?.error || !result?.data?.user) {
+    const result = (await Promise.race([authCheckPromise, timeoutPromise])) as any;
+    if (result?.error || !result?.data?.user?.email) {
       return null;
     }
-    return { 
-      userId: result.data.user.id, 
-      email: (result.data.user.email || '').toLowerCase() 
+
+    const user = result.data.user;
+    return {
+      userId: String(user.id),
+      email: String(user.email).toLowerCase(),
+      appRole: typeof user.app_metadata?.role === 'string' ? user.app_metadata.role.toLowerCase() : undefined,
     };
   } catch {
     return null;
@@ -74,9 +82,9 @@ async function verifyToken(token: string): Promise<{ userId: string; email: stri
 
 /**
  * requireAuth middleware:
- * 1. Validates Supabase JWT signature server-side.
+ * 1. Cryptographically verifies the Supabase Bearer JWT server-side.
  * 2. Looks up user in user_profiles by email.
- * 3. Rejects invalid, expired, or missing tokens with 401.
+ * 3. Rejects invalid, unsigned, expired, or missing tokens with 401.
  * 4. Attaches req.user = { id, email, role }.
  */
 export const requireAuth: RequestHandler = async (
@@ -103,61 +111,43 @@ export const requireAuth: RequestHandler = async (
       return;
     }
 
-    const { userId, email } = verified;
+    const { userId, email, appRole } = verified;
 
-    // Timeout-protected user lookup (max 800ms)
     let user: any = null;
     try {
       user = await Promise.race([
         storage.getUserByEmail(email),
-        new Promise((_, reject) => setTimeout(() => reject(new Error('User lookup timeout')), 800))
+        new Promise((_, reject) => setTimeout(() => reject(new Error('User lookup timeout')), 2500)),
       ]);
     } catch {
       user = null;
     }
 
-    if (!user) {
-      user = {
-        id: userId || '1',
-        email: email,
-        fullName: email.split('@')[0],
-        firstName: email.split('@')[0],
-        lastName: '',
-        phone: '',
-        role: email.startsWith('admin@') ? 'admin' : 'customer',
-        isActive: true,
-        isVerified: true,
-        balance: '0.00',
-        accountNumber: `WB-${String(userId || '1001')}`,
-        transferPin: '1234'
-      };
-    }
-
-    if (!user.isActive) {
+    if (user && user.isActive === false) {
       res.status(403).json({ error: 'Account suspended or inactive. Please contact support.' });
       return;
     }
 
-    const isKnownAdmin = email === 'viv58490@gmail.com' ||
-                         email === 'admin@worldbank.com' ||
-                         email.startsWith('admin@') ||
-                         user.role === 'admin';
+    const adminEmails = getConfiguredAdminEmails();
+    const isAdmin =
+      appRole === 'admin' ||
+      user?.role === 'admin' ||
+      adminEmails.has(email);
 
     req.user = {
-      id: String(user.id),
-      email: user.email,
-      role: isKnownAdmin ? 'admin' : ((user.role as any) || 'customer'),
+      id: user?.id ? String(user.id) : userId,
+      email: user?.email ? String(user.email).toLowerCase() : email,
+      role: isAdmin ? 'admin' : 'customer',
     };
     next();
   } catch (err) {
-    console.error('[auth] requireAuth error:', err);
+    console.error('[auth] requireAuth error:', (err as Error)?.message || 'Verification failure');
     res.status(401).json({ error: 'Authentication verification failure.' });
   }
 };
 
 /**
- * requireAdmin: requires role === 'admin'.
- * Calls requireAuth internally.
+ * requireAdmin: requires authenticated session with verified role === 'admin'.
  */
 export const requireAdmin: RequestHandler = async (
   req: Request,
@@ -165,13 +155,7 @@ export const requireAdmin: RequestHandler = async (
   next: NextFunction,
 ): Promise<void> => {
   await (requireAuth as any)(req, res, async () => {
-    const email = (req.user?.email || '').toLowerCase();
-    const isKnownAdmin = email === 'viv58490@gmail.com' ||
-                         email === 'admin@worldbank.com' ||
-                         email.startsWith('admin@') ||
-                         req.user?.role === 'admin';
-
-    if (!isKnownAdmin) {
+    if (req.user?.role !== 'admin') {
       res.status(403).json({ error: 'Administrative privilege required.' });
       return;
     }

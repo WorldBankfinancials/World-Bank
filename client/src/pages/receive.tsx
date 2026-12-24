@@ -64,24 +64,34 @@ export default function Receive() {
     ((authUser as any)?.firstName && (authUser as any)?.lastName ? `${(authUser as any).firstName} ${(authUser as any).lastName}` : null) ||
     (user as any)?.fullName ||
     (authUser as any)?.fullName ||
-    (typeof window !== 'undefined' ? JSON.parse(localStorage.getItem('userProfile') || '{}')?.fullName : null) ||
+    (() => {
+      try {
+        return typeof window !== 'undefined' ? JSON.parse(localStorage.getItem('userProfile') || '{}')?.fullName : null;
+      } catch {
+        return null;
+      }
+    })() ||
     'World Bank Client';
 
-  const rawAccountNumber = 
+  const rawAccountNumber =
     userProfile?.accountNumber ||
     user?.accountNumber ||
     (authUser as any)?.accountNumber ||
-    (userProfile?.id ? `4789-5532-${String(userProfile.id).padStart(4, '0')}-7654` : null) ||
-    (user?.id ? `4789-5532-${String(user.id).padStart(4, '0')}-7654` : null) ||
-    (typeof window !== 'undefined' ? JSON.parse(localStorage.getItem('userProfile') || '{}')?.accountNumber : null) ||
-    '4789-5532-1098-7654';
+    (() => {
+      try {
+        return typeof window !== 'undefined' ? JSON.parse(localStorage.getItem('userProfile') || '{}')?.accountNumber : null;
+      } catch {
+        return null;
+      }
+    })() ||
+    'Pending assignment';
 
-  const customerCifId = 
-    (userProfile as any)?.customerId || 
-    (user as any)?.customerId || 
+  const customerCifId =
+    (userProfile as any)?.customerId ||
+    (user as any)?.customerId ||
     (userProfile?.id ? `WB-CIF-${100000 + Number(userProfile.id)}` : null) ||
     (user?.id ? `WB-CIF-${100000 + Number(user.id)}` : null) ||
-    'WB-CIF-100001';
+    '—';
 
   const accountDetails = {
     name: userFullName,

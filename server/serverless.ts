@@ -17,14 +17,19 @@ const supabase = createClient(
   process.env.SUPABASE_SERVICE_ROLE_KEY!
 );
 
+function isAuthorizedCron(req: VercelRequest): boolean {
+  const secret = process.env.SERVERLESS_SECRET;
+  if (!secret) return false;
+  return req.headers['authorization'] === `Bearer ${secret}`;
+}
+
 /**
  * SERVERLESS: Process scheduled transactions
  * Trigger: Cron job every 5 minutes
  */
 export async function processScheduledTransactions(req: VercelRequest, res: VercelResponse) {
   try {
-    // Check secret token to prevent unauthorized access
-    if (req.headers['authorization'] !== `Bearer ${process.env.SERVERLESS_SECRET}`) {
+    if (!isAuthorizedCron(req)) {
       return res.status(401).json({ error: 'Unauthorized' });
     }
 
@@ -36,7 +41,6 @@ export async function processScheduledTransactions(req: VercelRequest, res: Verc
 
     if (error) throw error;
 
-    // Process each pending transaction
     for (const transaction of pendingTransactions || []) {
       await supabase
         .from('transactions')
@@ -49,13 +53,14 @@ export async function processScheduledTransactions(req: VercelRequest, res: Verc
       processed: pendingTransactions?.length || 0 
     });
   } catch (error: any) {
-    res.status(500).json({ error: error.message });
+    console.error('[serverless] processScheduledTransactions failed:', error?.message || error);
+    res.status(500).json({ error: 'Internal server error' });
   }
 }
 
 /**
  * SERVERLESS: Send real-time alerts
- * Trigger: API call from frontend when transaction detected
+ * Trigger: Authenticated backend call when transaction detected
  */
 export async function sendTransactionAlert(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'POST') {
@@ -63,14 +68,16 @@ export async function sendTransactionAlert(req: VercelRequest, res: VercelRespon
   }
 
   try {
+    if (!isAuthorizedCron(req)) {
+      return res.status(401).json({ error: 'Unauthorized' });
+    }
+
     const { userId, transactionId, amount, type } = req.body;
 
-    // Validate required fields
-    if (!userId || !transactionId || !amount) {
+    if (!userId || !transactionId || amount === undefined || amount === null) {
       return res.status(400).json({ error: 'Missing required fields' });
     }
 
-    // Create alert in database
     const { data: alert, error } = await supabase
       .from('alerts')
       .insert([
@@ -88,7 +95,6 @@ export async function sendTransactionAlert(req: VercelRequest, res: VercelRespon
 
     if (error) throw error;
 
-    // Notify via Supabase real-time channels
     const channel = supabase.channel(`alerts:${userId}`);
     channel.send({
       type: 'broadcast',
@@ -98,7 +104,8 @@ export async function sendTransactionAlert(req: VercelRequest, res: VercelRespon
 
     res.status(200).json({ success: true, alert });
   } catch (error: any) {
-    res.status(500).json({ error: error.message });
+    console.error('[serverless] sendTransactionAlert failed:', error?.message || error);
+    res.status(500).json({ error: 'Internal server error' });
   }
 }
 
@@ -108,7 +115,7 @@ export async function sendTransactionAlert(req: VercelRequest, res: VercelRespon
  */
 export async function generateMonthlyStatements(req: VercelRequest, res: VercelResponse) {
   try {
-    if (req.headers['authorization'] !== `Bearer ${process.env.SERVERLESS_SECRET}`) {
+    if (!isAuthorizedCron(req)) {
       return res.status(401).json({ error: 'Unauthorized' });
     }
 
@@ -124,13 +131,12 @@ export async function generateMonthlyStatements(req: VercelRequest, res: VercelR
       startDate.setDate(1);
       startDate.setHours(0, 0, 0, 0);
 
-      const { data: transactions } = await supabase
+      await supabase
         .from('transactions')
-        .select('*')
+        .select('id')
         .eq('fromUserId', user.id)
         .gte('createdAt', startDate.toISOString());
 
-      // Create statement document
       await supabase.from('documents').insert([
         {
           userId: user.id,
@@ -147,7 +153,8 @@ export async function generateMonthlyStatements(req: VercelRequest, res: VercelR
       statementsGenerated: users?.length || 0 
     });
   } catch (error: any) {
-    res.status(500).json({ error: error.message });
+    console.error('[serverless] generateMonthlyStatements failed:', error?.message || error);
+    res.status(500).json({ error: 'Internal server error' });
   }
 }
 
@@ -157,7 +164,7 @@ export async function generateMonthlyStatements(req: VercelRequest, res: VercelR
  */
 export async function reconcileBalances(req: VercelRequest, res: VercelResponse) {
   try {
-    if (req.headers['authorization'] !== `Bearer ${process.env.SERVERLESS_SECRET}`) {
+    if (!isAuthorizedCron(req)) {
       return res.status(401).json({ error: 'Unauthorized' });
     }
 
@@ -169,7 +176,6 @@ export async function reconcileBalances(req: VercelRequest, res: VercelResponse)
 
     let reconciled = 0;
     for (const account of accounts || []) {
-      // Calculate actual balance from transactions
       const { data: transactions } = await supabase
         .from('transactions')
         .select('amount, type')
@@ -181,7 +187,6 @@ export async function reconcileBalances(req: VercelRequest, res: VercelResponse)
         else calculatedBalance -= parseFloat(tx.amount);
       });
 
-      // Update if mismatch detected
       if (Math.abs(parseFloat(account.balance) - calculatedBalance) > 0.01) {
         await supabase
           .from('accounts')
@@ -196,7 +201,8 @@ export async function reconcileBalances(req: VercelRequest, res: VercelResponse)
       accountsReconciled: reconciled 
     });
   } catch (error: any) {
-    res.status(500).json({ error: error.message });
+    console.error('[serverless] reconcileBalances failed:', error?.message || error);
+    res.status(500).json({ error: 'Internal server error' });
   }
 }
 

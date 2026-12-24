@@ -129,21 +129,25 @@ export default function EnhancedAdmin() {
 
   const createNewAccount = () => {
     if (!selectedCustomer || !formData.accountName || !formData.initialBalance) return;
+    const parsedInitial = parseFloat(formData.initialBalance);
+    if (isNaN(parsedInitial) || parsedInitial < 0) return;
 
     const newAccount: CustomerAccount = {
       id: Date.now(),
-      accountNumber: `4789-6523-1087-${Math.floor(Math.random() * 10000)}`,
+      accountNumber: `4789-6523-1087-${Math.floor(1000 + Math.random() * 9000)}`,
       accountName: formData.accountName,
       accountType: formData.accountType as 'checking' | 'savings' | 'investment',
-      balance: parseFloat(formData.initialBalance),
+      balance: parsedInitial,
       currency: "USD",
       isActive: true,
       interestRate: formData.interestRate ? parseFloat(formData.interestRate) : undefined,
       minimumBalance: formData.minimumBalance ? parseFloat(formData.minimumBalance) : undefined
     };
 
-    // In a real app, this would be an API call
-    selectedCustomer.accounts.push(newAccount);
+    setSelectedCustomer({
+      ...selectedCustomer,
+      accounts: [...(selectedCustomer.accounts || []), newAccount],
+    });
     setFormData({
       accountType: 'checking',
       accountName: '',
@@ -154,23 +158,27 @@ export default function EnhancedAdmin() {
   };
 
   const topUpAccount = (accountId: number, amount: number) => {
-    if (!selectedCustomer) return;
-    
-    const account = selectedCustomer.accounts.find(acc => acc.id === accountId);
-    if (account) {
-      account.balance += amount;
-    }
+    if (!selectedCustomer || isNaN(amount)) return;
+
+    setSelectedCustomer({
+      ...selectedCustomer,
+      accounts: (selectedCustomer.accounts || []).map(acc =>
+        acc.id === accountId ? { ...acc, balance: Number(acc.balance || 0) + amount } : acc
+      ),
+    });
   };
 
   const verifyDocument = (documentId: number, status: 'approved' | 'rejected', notes: string) => {
     if (!selectedCustomer) return;
 
-    const document = selectedCustomer.documents.find(doc => doc.id === documentId);
-    if (document) {
-      document.verificationStatus = status;
-      document.isVerified = status === 'approved';
-      document.verificationNotes = notes;
-    }
+    setSelectedCustomer({
+      ...selectedCustomer,
+      documents: (selectedCustomer.documents || []).map(doc =>
+        doc.id === documentId
+          ? { ...doc, verificationStatus: status, isVerified: status === 'approved', verificationNotes: notes }
+          : doc
+      ),
+    });
   };
 
   return (

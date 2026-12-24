@@ -300,7 +300,7 @@ export default function Dashboard() {
     {
       type: 'Checking',
       title: 'Checking Account',
-      number: userProfile?.accountNumber || '4789-5532-1098-7654',
+      number: userProfile?.accountNumber || '—',
       balance: userProfile?.balance ? parseFloat(String(userProfile.balance)) : 0,
       icon: Wallet,
       id: 1,
@@ -387,7 +387,7 @@ export default function Dashboard() {
         let icon = Wallet;
         let defaultTitle = 'Checking Account';
         let badge = 'Primary';
-        let defaultNumber = '4789-5532-1098-7654';
+        let defaultNumber = '—';
         let defaultBalance = 0;
 
         if (rawType.includes('invest')) {
@@ -457,7 +457,7 @@ export default function Dashboard() {
         let icon = Wallet;
         let defaultTitle = 'Checking Account';
         let badge = 'Primary';
-        let defaultNumber = '4789-5532-1098-7654';
+        let defaultNumber = '—';
         let defaultBalance = 0;
 
         if (rawType.includes('invest')) {
@@ -645,9 +645,9 @@ export default function Dashboard() {
                   </div>
 
                   <div className="flex items-baseline justify-between mt-1.5 pt-1 border-t border-gray-100">
-                    <span className="font-extrabold text-[11.5px] sm:text-xs text-gray-900 font-sans tracking-tight truncate">
+                    <span className="font-extrabold text-[11.5px] sm:text-xs text-gray-900 font-sans tracking-tight tabular-nums truncate">
                       {showBalance ? (
-                        `$${account.balance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                        `$${Number(account?.balance ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
                       ) : (
                         <span className="font-mono tracking-wider text-gray-600 font-semibold text-[11px]">$ ••••••</span>
                       )}
